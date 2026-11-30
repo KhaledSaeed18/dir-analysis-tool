@@ -1,4 +1,3 @@
-import type { Stats } from 'node:fs';
 import { DatError, errorMessage } from '../errors.ts';
 import { parsePointInTime } from '../format/time.ts';
 import { TOOL } from '../version.ts';
@@ -17,7 +16,14 @@ import { evaluateBudgets, parseBudget, requiredFeatures, type Budget } from './b
 import { classify, emptyTypeStats, extensionOf } from './classify.ts';
 import { findDuplicates, type DuplicateCandidate, type DuplicateProgress } from './duplicates.ts';
 import { resolveScan, toBytes, type ScanSettings } from './options.ts';
-import { rollUp, Scanner, type DirNode, type ScanCounters, type ScanVisitor } from './scanner.ts';
+import {
+    rollUp,
+    Scanner,
+    type DirNode,
+    type FileStats,
+    type ScanCounters,
+    type ScanVisitor,
+} from './scanner.ts';
 import { comparePaths, joinRelative } from './paths.ts';
 import { TopK } from './top.ts';
 
@@ -407,7 +413,7 @@ export class Collector implements ScanVisitor {
         }
     }
 
-    file(dir: number, name: string, stats: Stats): void {
+    file(dir: number, name: string, stats: FileStats): void {
         const bytes = stats.size;
         const mtimeMs = stats.mtimeMs;
         const features = this.#features;
