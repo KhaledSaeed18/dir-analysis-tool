@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.6.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.5.8...v3.6.0) (2026-11-30)
+
+### Features
+
+* **compare:** add --compact for bounded one-line JSON ([0f925ce](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/0f925ce67c8c35ed800a09c76439c445a8581752))
+
+### Bug Fixes
+
+* **analyze:** count shared data under a fixed path, not the first one reached ([74942fe](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/74942fe9627ebaa23fcd1d8d622f63f64d3763ca))
+
 ## [3.5.8](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.5.7...v3.5.8) (2026-11-26)
 
 ### Performance Improvements
