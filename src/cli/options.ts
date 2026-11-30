@@ -232,7 +232,7 @@ export function addOutputOptions(command: Command, formats: readonly Format[] = 
         .addOption(option('-q, --quiet', 'print only the report and errors', OUTPUT_GROUP));
 }
 
-/** Bounded JSON for scripts and agents. Analyze only. */
+/** Bounded JSON for scripts and agents (analyze and compare). */
 export function addCompactOption(command: Command): Command {
     return command.addOption(
         option(
@@ -351,7 +351,7 @@ export interface DisplaySettings {
     extensions: boolean;
     html: string | true | undefined;
     csv: string | true | undefined;
-    /** Bounded one-line JSON (`--compact`, analyze only). */
+    /** Bounded one-line JSON (`--compact`, analyze and compare). */
     compact: boolean;
 }
 

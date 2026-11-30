@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js 22.12 or later and a shell. Runs dir-analysis-tool 3.2 or later (below 4) from npm (installed or through npx); network access is needed only if npx must download it.
 metadata:
   author: Khaled Saeed
-  version: '1.2.2'
+  version: '1.3.0'
   homepage: https://github.com/KhaledSaeed18/dir-analysis-tool
 ---
 
@@ -155,4 +155,4 @@ Pass the same scan options as the scan you are explaining. A path is relative to
 - Numbers differ from `du`: `du` reports allocated blocks (`summary.diskBytes`), while the headline is apparent size; also check `--all` and hard links (counted once unless `--count-hardlinks`).
 - Huge trees: the scan is fast and memory-bounded, but duplicate detection reads candidate files. Narrow it with `--min-duplicate-size 1MB` or a subdirectory first.
 - Unreadable paths are listed in `errors[]`; mention them, because the totals exclude them.
-- Other commands: `dat compare <before> <after>` explains what grew between two builds; `dat explain` explains what a scan skipped; `dat --help` lists every option.
+- Other commands: `dat compare <before> <after>` explains what grew between two builds (add `--compact` with 3.6 or later when many files changed: it keeps every count and delta and lists the top 10 of each list); `dat explain` explains what a scan skipped; `dat --help` lists every option.

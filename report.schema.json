@@ -2,7 +2,7 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://unpkg.com/dir-analysis-tool@3/report.schema.json",
     "title": "dir-analysis-tool JSON reports",
-    "description": "Output of dat --json (schemaVersion 3), dat compare --json (schemaVersion 3) and dat explain --json (explainVersion 1). The library returns the same shapes. Within 3.x, fields are only added, never removed, renamed or retyped.",
+    "description": "Output of dat --json and dat --compact (schemaVersion 3), dat compare --json and --compact (schemaVersion 3) and dat explain --json (explainVersion 1). The library returns the same shapes. Within 3.x, fields are only added, never removed, renamed or retyped.",
     "anyOf": [
         {
             "$ref": "#/$defs/analysis"
@@ -677,6 +677,41 @@
                 }
             }
         },
+        "comparisonCompact": {
+            "type": "object",
+            "description": "Present only in compact comparison output (compare --compact): what was cut.",
+            "required": ["limit", "truncated", "omitted"],
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Maximum number of items kept in each list."
+                },
+                "truncated": {
+                    "type": "boolean",
+                    "description": "Whether any list was cut."
+                },
+                "omitted": {
+                    "type": "object",
+                    "description": "Items not listed, per cut list. A list that is absent here was not cut.",
+                    "required": [],
+                    "properties": {
+                        "added.items": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "removed.items": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "changed.items": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    }
+                }
+            }
+        },
         "comparison": {
             "type": "object",
             "description": "dat compare --json.",
@@ -739,15 +774,15 @@
                     }
                 },
                 "added": {
-                    "description": "Every added file, whatever --top is.",
+                    "description": "Every added file, whatever --top is; compact output cuts the items to the limit.",
                     "$ref": "#/$defs/fileList"
                 },
                 "removed": {
-                    "description": "Every removed file, whatever --top is.",
+                    "description": "Every removed file, whatever --top is; compact output cuts the items to the limit.",
                     "$ref": "#/$defs/fileList"
                 },
                 "changed": {
-                    "description": "Every changed file, whatever --top is.",
+                    "description": "Every changed file, whatever --top is; compact output cuts the items to the limit.",
                     "type": "object",
                     "required": ["count", "delta", "items"],
                     "properties": {
@@ -811,6 +846,9 @@
                         }
                     },
                     "description": "Directories with the largest size change, largest absolute change first."
+                },
+                "compact": {
+                    "$ref": "#/$defs/comparisonCompact"
                 }
             }
         },
