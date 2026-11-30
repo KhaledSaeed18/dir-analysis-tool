@@ -48,7 +48,13 @@ export type ExplainNoteCode =
     | 'root-ignored-by-git'
     | 'global-excludes-not-read'
     | 'nested-repository'
+    /** A file with several hard links: counted once, under the link whose path sorts first (3.6). */
     | 'hardlink-order-dependent'
+    /**
+     * With followSymlinks, a folder several paths lead to: entered once, through
+     * its real path or else the first link in path order (3.6). The code keeps
+     * its original name; the choice no longer depends on scan order.
+     */
     | 'symlink-order-dependent'
     | 'case-rule-from-platform'
     | 'not-found'
@@ -470,7 +476,7 @@ function hardlinkNote(path?: string): ExplainNote {
     return {
         code: 'hardlink-order-dependent',
         message:
-            'A file with several hard links is counted once; which of its paths is counted depends on scan order.',
+            'A file with several hard links is counted once, under the link whose path sorts first; the others count in summary.hardlinks.',
         ...(path === undefined ? {} : { path }),
     };
 }
@@ -479,14 +485,14 @@ function symlinkOrderNote(path?: string): ExplainNote {
     return {
         code: 'symlink-order-dependent',
         message:
-            'With --follow-symlinks, a directory reached by several paths is entered once; which path depends on scan order.',
+            'With --follow-symlinks, a directory reached by several paths is entered once: through its real path when the scan has one, otherwise through the link whose path sorts first.',
         ...(path === undefined ? {} : { path }),
     };
 }
 
 function filterReason(
     options: ScanOptions,
-    stats: Stats,
+    stats: Pick<Stats, 'size' | 'mtimeMs'>,
     at: string,
     ancestor: boolean
 ): ExplainReason | null {

@@ -53,10 +53,102 @@ export interface ScanOptions {
     onError?: ((dir: number, error: ScanError) => void) | undefined;
 }
 
+/**
+ * The parts of a file's `Stats` that scans and their visitors read. Files
+ * held until the end of a scan keep only these, not the whole `Stats`.
+ */
+export type FileStats = Pick<
+    Stats,
+    'size' | 'blocks' | 'mtimeMs' | 'ctimeMs' | 'dev' | 'ino' | 'nlink'
+>;
+
+const STAT_FIELDS = ['size', 'blocks', 'mtimeMs', 'ctimeMs', 'dev', 'ino', 'nlink'] as const;
+
+/**
+ * Files that several paths may lead to, by `dev:ino`, each under the path
+ * chosen so far. A tree full of hard links can hold one of these per file
+ * until the walk ends, so the stats sit in one flat array instead of an
+ * object each.
+ */
+class LinkedFiles {
+    readonly #slots = new Map<string, number>();
+    readonly #dirs: number[] = [];
+    readonly #names: string[] = [];
+    readonly #viaSymlink: boolean[] = [];
+    #stats = new Float64Array(STAT_FIELDS.length * 64);
+
+    slot(key: string): number | undefined {
+        return this.#slots.get(key);
+    }
+
+    add(key: string, dir: number, name: string, stats: FileStats, viaSymlink: boolean): void {
+        const slot = this.#dirs.length;
+        this.#slots.set(key, slot);
+        if ((slot + 1) * STAT_FIELDS.length > this.#stats.length) {
+            const grown = new Float64Array(this.#stats.length * 2);
+            grown.set(this.#stats);
+            this.#stats = grown;
+        }
+        this.#dirs.push(dir);
+        this.#names.push(name);
+        this.#viaSymlink.push(viaSymlink);
+        this.set(slot, dir, name, stats, viaSymlink);
+    }
+
+    set(slot: number, dir: number, name: string, stats: FileStats, viaSymlink: boolean): void {
+        this.#dirs[slot] = dir;
+        this.#names[slot] = name;
+        this.#viaSymlink[slot] = viaSymlink;
+        const at = slot * STAT_FIELDS.length;
+        for (let i = 0; i < STAT_FIELDS.length; i++) this.#stats[at + i] = stats[STAT_FIELDS[i]!];
+    }
+
+    dir(slot: number): number {
+        return this.#dirs[slot]!;
+    }
+
+    name(slot: number): string {
+        return this.#names[slot]!;
+    }
+
+    viaSymlink(slot: number): boolean {
+        return this.#viaSymlink[slot]!;
+    }
+
+    stats(slot: number): FileStats {
+        const at = slot * STAT_FIELDS.length;
+        const v = this.#stats;
+        return {
+            size: v[at]!,
+            blocks: v[at + 1]!,
+            mtimeMs: v[at + 2]!,
+            ctimeMs: v[at + 3]!,
+            dev: v[at + 4]!,
+            ino: v[at + 5]!,
+            nlink: v[at + 6]!,
+        };
+    }
+
+    /** Each key with its slot, in the order the keys were added. */
+    entries(): MapIterator<[string, number]> {
+        return this.#slots.entries();
+    }
+}
+
+/** A directory reached through a followed symlink, waiting to be entered. */
+interface LinkedDir {
+    parent: number;
+    name: string;
+    fullPath: string;
+    chain: IgnoreChain;
+    relPath: string;
+    key: string;
+}
+
 /** An entry a scan left out. `dir` is the index of the directory holding it. */
 export type SkipEvent =
     | { kind: 'excluded'; dir: number; name: string; isDirectory: boolean; chain: IgnoreChain }
-    | { kind: 'filtered'; dir: number; name: string; stats: Stats }
+    | { kind: 'filtered'; dir: number; name: string; stats: FileStats }
     | { kind: 'depth'; dir: number; name: string; depth: number }
     | { kind: 'symlink'; dir: number; name: string }
     /** With followSymlinks: a link to nothing (`ENOENT`) or to itself (`ELOOP`). */
@@ -90,7 +182,7 @@ export interface ScanVisitor {
     /** With a shallow start: a subfolder that would have been entered. */
     subfolder?(parent: number, name: string, chain: IgnoreChain): void;
     /** A file passed every exclusion and filter. Called at most once per file. */
-    file(dirIndex: number, name: string, stats: Stats, diskBytes: number): void;
+    file(dirIndex: number, name: string, stats: FileStats, diskBytes: number): void;
 }
 
 export interface ScanCounters {
@@ -133,10 +225,18 @@ export class Scanner {
     readonly #visitor: ScanVisitor;
     readonly #limiter: Limiter;
     readonly #filtersActive: boolean;
-    /** `dev:ino` of files with several links (or of every file when following symlinks). */
+    /** `dev:ino` of files counted as they were found: every one-link file when following symlinks. */
     readonly #seenInodes = new Set<string>();
     /** `dev:ino` of entered directories, tracked only when following symlinks. */
     readonly #seenDirs = new Set<string>();
+    /**
+     * Files that more than one path may lead to (several hard links, or a
+     * followed symlink), by `dev:ino`: the path chosen so far. They are counted
+     * after the walk, so the choice never depends on which path came first.
+     */
+    #linkedFiles = new LinkedFiles();
+    /** Directories reached through a followed symlink, entered after the walk. */
+    #linkedDirs: LinkedDir[] = [];
 
     constructor(options: ScanOptions, visitor: ScanVisitor) {
         this.#options = options;
@@ -170,6 +270,8 @@ export class Scanner {
                 this.#scanDir(index, root, chain, this.#options.excluder.needsPaths ? relRoot : '')
             );
             await this.#limiter.idle();
+            await this.#enterLinkedDirs();
+            this.#countLinkedFiles();
         } finally {
             signal?.removeEventListener('abort', onAbort);
         }
@@ -186,6 +288,50 @@ export class Scanner {
         nameB: string | undefined
     ): number {
         return compareRelativePaths(this.dirs, dirA, nameA, dirB, nameB);
+    }
+
+    /**
+     * With followSymlinks, a directory can be reached through its real path and
+     * through any number of symlinks. Real paths are walked first; then, round
+     * by round, each directory reached only through symlinks is entered through
+     * the link whose path sorts first. Every directory a round enters is
+     * claimed before any of them is read, so the outcome is the same whatever
+     * order the reads finish in.
+     */
+    async #enterLinkedDirs(): Promise<void> {
+        while (this.#linkedDirs.length > 0) {
+            const round = this.#linkedDirs.sort((a, b) =>
+                this.compareRelative(a.parent, a.name, b.parent, b.name)
+            );
+            this.#linkedDirs = [];
+            for (const link of round) {
+                if (this.#seenDirs.has(link.key)) continue;
+                this.#seenDirs.add(link.key);
+                this.#enterDir(link.parent, link.name, link.fullPath, link.chain, link.relPath);
+            }
+            await this.#limiter.idle();
+        }
+    }
+
+    /**
+     * Counts each file that several paths lead to once, under one path: a real
+     * path over a followed symlink, then the path that sorts first. This is the
+     * rule `dat watch` uses for hard links, so both report the same paths.
+     */
+    #countLinkedFiles(): void {
+        const files = this.#linkedFiles;
+        const chosen: number[] = [];
+        for (const [key, slot] of files.entries()) {
+            // Not when already counted under its real path, found as a one-link file.
+            if (!this.#seenInodes.has(key)) chosen.push(slot);
+        }
+        chosen.sort((a, b) =>
+            this.compareRelative(files.dir(a), files.name(a), files.dir(b), files.name(b))
+        );
+        for (const slot of chosen) {
+            this.#countFile(files.dir(slot), files.name(slot), files.stats(slot));
+        }
+        this.#linkedFiles = new LinkedFiles();
     }
 
     /** Root-relative path of a directory (or of `name` inside it), with `/` separators. */
@@ -382,11 +528,16 @@ export class Scanner {
             // Only reached for every directory when following symlinks: enter each
             // directory once, however many paths lead to it (this also breaks cycles).
             const key = await inodeKey(stats, fullPath);
+            if (isSymlink) {
+                // Entered after the walk, so a real path to it always wins.
+                this.#linkedDirs.push({ parent: dirIndex, name, fullPath, chain, relPath, key });
+                return;
+            }
             if (this.#seenDirs.has(key)) return;
             this.#seenDirs.add(key);
             this.#enterDir(dirIndex, name, fullPath, chain, relPath);
         } else if (stats.isFile()) {
-            const pending = this.#acceptFile(dirIndex, name, fullPath, stats);
+            const pending = this.#acceptFile(dirIndex, name, fullPath, stats, isSymlink);
             if (pending) await pending;
         }
     }
@@ -399,7 +550,8 @@ export class Scanner {
         dirIndex: number,
         name: string,
         fullPath: string,
-        stats: Stats
+        stats: Stats,
+        viaSymlink = false
     ): Promise<void> | undefined {
         const onLinked = this.#options.onLinkedFile;
         if (onLinked && !this.#options.countHardlinks && stats.nlink > 1) {
@@ -413,26 +565,47 @@ export class Scanner {
         if (!this.#options.countHardlinks && (stats.nlink > 1 || this.#options.followSymlinks)) {
             const key = inodeKey(stats, fullPath);
             if (typeof key !== 'string') {
-                return key.then((exact) => this.#acceptKeyedFile(dirIndex, name, stats, exact));
+                return key.then((exact) =>
+                    this.#acceptKeyedFile(dirIndex, name, stats, exact, viaSymlink)
+                );
             }
-            this.#acceptKeyedFile(dirIndex, name, stats, key);
+            this.#acceptKeyedFile(dirIndex, name, stats, key, viaSymlink);
             return undefined;
         }
         this.#countFile(dirIndex, name, stats);
         return undefined;
     }
 
-    #acceptKeyedFile(dirIndex: number, name: string, stats: Stats, key: string): void {
-        if (this.#seenInodes.has(key)) {
-            // Reached again through another hard link, or through a followed symlink.
-            if (stats.nlink > 1) this.counters.hardlinks++;
+    #acceptKeyedFile(
+        dirIndex: number,
+        name: string,
+        stats: Stats,
+        key: string,
+        viaSymlink: boolean
+    ): void {
+        if (stats.nlink === 1 && !viaSymlink) {
+            // A real path to a one-link file is the only real path to it: count it now.
+            this.#seenInodes.add(key);
+            this.#countFile(dirIndex, name, stats);
             return;
         }
-        this.#seenInodes.add(key);
-        this.#countFile(dirIndex, name, stats);
+        const files = this.#linkedFiles;
+        const slot = files.slot(key);
+        if (slot === undefined) {
+            files.add(key, dirIndex, name, stats, viaSymlink);
+            return;
+        }
+        // Reached again through another hard link, or through a followed symlink.
+        if (stats.nlink > 1) this.counters.hardlinks++;
+        // Keep the better path: a real path over a followed symlink, then path order.
+        const better =
+            viaSymlink === files.viaSymlink(slot)
+                ? this.compareRelative(dirIndex, name, files.dir(slot), files.name(slot)) < 0
+                : !viaSymlink;
+        if (better) files.set(slot, dirIndex, name, stats, viaSymlink);
     }
 
-    #countFile(dirIndex: number, name: string, stats: Stats): void {
+    #countFile(dirIndex: number, name: string, stats: FileStats): void {
         const size = stats.size;
         if (this.#filtersActive && !passesFilters(this.#options, stats)) {
             this.counters.filtered++;
@@ -494,7 +667,7 @@ export function relativePathOf(
 /** Whether a file passes the size and date filters. */
 export function passesFilters(
     options: Pick<ScanOptions, 'minSize' | 'maxSize' | 'modifiedAfter' | 'modifiedBefore'>,
-    stats: Stats
+    stats: Pick<Stats, 'size' | 'mtimeMs'>
 ): boolean {
     const size = stats.size;
     const mtime = stats.mtimeMs;
@@ -507,7 +680,7 @@ export function passesFilters(
 }
 
 /** Space a file takes on disk, which `du` reports; its length where blocks aren't known. */
-export function diskBytesOf(stats: Stats): number {
+export function diskBytesOf(stats: Pick<Stats, 'size' | 'blocks'>): number {
     return IS_WINDOWS || !(stats.blocks >= 0) ? stats.size : stats.blocks * 512;
 }
 

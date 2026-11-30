@@ -1,4 +1,3 @@
-import type { Stats } from 'node:fs';
 import { TOOL } from '../version.ts';
 import {
     type Category,
@@ -17,7 +16,7 @@ import { BufferPool, COMPARE_CHUNK_BYTES, sameContent } from './content.ts';
 import { Limiter } from './limiter.ts';
 import { DEFAULT_CONCURRENCY, resolveScan, type ScanSettings } from './options.ts';
 import { AbortError, DatError } from '../errors.ts';
-import { rollUp, Scanner, type DirNode, type ScanVisitor } from './scanner.ts';
+import { rollUp, Scanner, type DirNode, type FileStats, type ScanVisitor } from './scanner.ts';
 
 const PASS_THROUGH_SHARE = 0.95;
 
@@ -51,7 +50,7 @@ class FileIndex implements ScanVisitor {
         this.#dirPaths[index] = parentPath ? `${parentPath}/${node.name}` : node.name;
     }
 
-    file(dir: number, name: string, stats: Stats): void {
+    file(dir: number, name: string, stats: FileStats): void {
         const dirPath = this.#dirPaths[dir]!;
         this.files.set(dirPath ? `${dirPath}/${name}` : name, {
             bytes: stats.size,
