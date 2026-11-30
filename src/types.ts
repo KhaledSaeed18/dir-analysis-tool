@@ -187,7 +187,14 @@ export type CompactList =
     | 'emptyDirectories.items'
     | 'staleFiles.items';
 
-export interface CompactInfo {
+/** Lists that compact comparison output can cut, named by their JSON path. */
+export type ComparisonCompactList = 'added.items' | 'removed.items' | 'changed.items';
+
+/**
+ * What compact output cut. `List` names the lists that can be cut:
+ * {@link CompactList} for an analysis, {@link ComparisonCompactList} for a comparison.
+ */
+export interface CompactInfo<List extends string = CompactList> {
     /** Maximum number of items kept in each list. */
     limit: number;
     /** Whether any list was cut. */
@@ -196,7 +203,7 @@ export interface CompactInfo {
      * Items not listed, per cut list, in document order. A list that is absent
      * here was not cut. `duplicates.items[].files` is the sum over listed groups.
      */
-    omitted: Partial<Record<CompactList, number>>;
+    omitted: Partial<Record<List, number>>;
 }
 
 export interface ChangedFile {
@@ -229,7 +236,7 @@ export interface ComparisonResult {
     left: ComparisonSide;
     right: ComparisonSide;
     delta: { bytes: number; diskBytes: number; files: number; directories: number };
-    /** Every added file, whatever `top` is; the CLI cuts only pretty and Markdown output. */
+    /** Every added file, whatever `top` is; the CLI cuts pretty, Markdown and compact output. */
     added: ItemList<FileEntry>;
     /** Every removed file, whatever `top` is. */
     removed: ItemList<FileEntry>;
@@ -238,6 +245,8 @@ export interface ComparisonResult {
     unchanged: number;
     /** At most `top` directories with the largest size change, largest absolute change first. */
     directories: DirectoryDelta[];
+    /** Present only in compact output (`compare --compact`, `compactComparison`): what was cut. */
+    compact?: CompactInfo<ComparisonCompactList>;
 }
 
 export type { ByteUnits };

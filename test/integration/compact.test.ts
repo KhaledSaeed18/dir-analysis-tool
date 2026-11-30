@@ -2,8 +2,9 @@ import { chmod, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../../src/core/analyze.ts';
-import { compactAnalysis } from '../../src/core/compact.ts';
-import type { AnalysisResult } from '../../src/types.ts';
+import { compactAnalysis, compactComparison } from '../../src/core/compact.ts';
+import { compare } from '../../src/core/compare.ts';
+import type { AnalysisResult, ComparisonResult } from '../../src/types.ts';
 import { cli, json, type CliResult } from '../helpers/cli.ts';
 import { fixture, isRoot, isWindows, type Tree } from '../helpers/fixture.ts';
 
@@ -237,5 +238,127 @@ describe('analyze --compact', () => {
         expect(result.stdout.split('\n').length).toBeGreaterThan(10);
         expect(result.stdout).not.toContain('"compact"');
         expect(json<AnalysisResult>(result).duplicates?.items).toHaveLength(12);
+    });
+});
+
+/** Two trees: `added` files only on the right, `removed` only on the left, `changed` in both with new sizes. */
+async function comparedTrees(
+    added: number,
+    removed: number,
+    changed: number
+): Promise<[string, string]> {
+    const left: Tree = { 'same.txt': 'same' };
+    const right: Tree = { 'same.txt': 'same' };
+    const name = (kind: string, i: number) => `${kind}/f${String(i).padStart(2, '0')}.bin`;
+    for (let i = 0; i < added; i++) right[name('new', i)] = { size: 100 + i };
+    for (let i = 0; i < removed; i++) left[name('old', i)] = { size: 100 + i };
+    for (let i = 0; i < changed; i++) {
+        left[name('mod', i)] = { size: 10 };
+        right[name('mod', i)] = { size: 20 + i };
+    }
+    return [await fixture(left), await fixture(right)];
+}
+
+function parseComparison(result: CliResult): ComparisonResult {
+    if (result.code !== 0) throw new Error(`exit ${result.code}: ${result.stderr}`);
+    return json<ComparisonResult>(result);
+}
+
+function stableComparison(
+    result: ComparisonResult
+): Omit<ComparisonResult, 'startedAt' | 'durationMs'> {
+    const { startedAt: _s, durationMs: _d, ...rest } = result;
+    return rest;
+}
+
+describe('compare --compact', () => {
+    it('cuts the file lists to the limit and keeps every total', async () => {
+        const [left, right] = await comparedTrees(14, 3, 25);
+        const args = ['compare', left, right, '--no-config'];
+        const full = parseComparison(await cli([...args, '--json']));
+        const compact = parseComparison(await cli([...args, '--compact']));
+
+        expect(compact.added.items).toEqual(full.added.items.slice(0, 10));
+        expect(compact.removed.items).toEqual(full.removed.items);
+        expect(compact.changed.items).toEqual(full.changed.items.slice(0, 10));
+        expect([compact.added.count, compact.added.bytes]).toEqual([14, full.added.bytes]);
+        expect(compact.changed).toMatchObject({ count: 25, delta: full.changed.delta });
+        expect(compact.left.summary).toEqual(full.left.summary);
+        expect(compact.delta).toEqual(full.delta);
+        expect(compact.directories).toEqual(full.directories);
+        expect(compact.compact).toEqual({
+            limit: 10,
+            truncated: true,
+            omitted: { 'added.items': 4, 'changed.items': 15 },
+        });
+        expect(full.compact).toBeUndefined();
+    });
+
+    it.each([
+        [9, undefined],
+        [10, undefined],
+        [11, 1],
+    ])('discloses a cut only past the limit (%i added files)', async (added, omitted) => {
+        const [left, right] = await comparedTrees(added, 0, 0);
+        const result = parseComparison(
+            await cli(['compare', left, right, '--compact', '--no-config'])
+        );
+        expect(result.added.items).toHaveLength(Math.min(added, 10));
+        expect(result.compact?.omitted['added.items']).toBe(omitted);
+        expect(result.compact?.truncated).toBe(omitted !== undefined);
+    });
+
+    it('uses -n as the limit, and 10 with -n 0, which still empties the folder list', async () => {
+        const [left, right] = await comparedTrees(6, 6, 6);
+        const three = parseComparison(
+            await cli(['compare', left, right, '--compact', '-n', '3', '--no-config'])
+        );
+        expect(three.compact).toEqual({
+            limit: 3,
+            truncated: true,
+            omitted: { 'added.items': 3, 'removed.items': 3, 'changed.items': 3 },
+        });
+        expect(three.directories.length).toBeLessThanOrEqual(3);
+        const zero = parseComparison(
+            await cli(['compare', left, right, '--compact', '-n', '0', '--no-config'])
+        );
+        expect(zero.directories).toEqual([]);
+        expect(zero.added.items).toHaveLength(6);
+        expect(zero.compact).toEqual({ limit: 10, truncated: false, omitted: {} });
+    });
+
+    it('prints one line equal to compactComparison of the full result', async () => {
+        const [left, right] = await comparedTrees(12, 2, 12);
+        const result = await cli(['compare', left, right, '--content', '--compact', '--no-config']);
+        expect(result.stdout.endsWith('\n')).toBe(true);
+        expect(result.stdout.slice(0, -1)).not.toContain('\n');
+        const library = compactComparison(await compare(left, right, { content: true }), {
+            limit: 10,
+        });
+        expect(stableComparison(parseComparison(result))).toEqual(stableComparison(library));
+    });
+
+    it('refuses other formats and writes to -o', async () => {
+        const [left, right] = await comparedTrees(2, 2, 2);
+        const csv = await cli(['compare', left, right, '--compact', '-f', 'csv', '--no-config']);
+        expect(csv.code).toBe(1);
+        expect(csv.stderr).toContain('--compact prints JSON; remove --format csv.');
+
+        const out = join(left, 'comparison.json');
+        const written = await cli([
+            'compare',
+            left,
+            right,
+            '--compact',
+            '-o',
+            out,
+            '-q',
+            '--no-config',
+        ]);
+        expect(written.code).toBe(0);
+        expect(written.stdout).toBe('');
+        const text = await readFile(out, 'utf8');
+        expect(text.trimEnd()).not.toContain('\n');
+        expect((JSON.parse(text) as ComparisonResult).compact?.limit).toBe(10);
     });
 });

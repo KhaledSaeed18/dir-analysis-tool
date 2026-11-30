@@ -233,6 +233,7 @@ A size tree (`dat src -t --tree-depth 2`):
 | `--content`             | Also compare same-sized files by content, byte by byte, stopping at the first difference. By default, files are compared by size.                                                         |
 | `-n, --top <n>`         | Items per list. Default `10`; `0` lists no files and keeps the counts. JSON and CSV list every added, removed and changed file; the changed-folders list follows `--top` in every format. |
 | `-f, --format <format>` | `pretty`, `json`, `markdown`, or `csv`.                                                                                                                                                   |
+| `--compact`             | One-line JSON with the added, removed and changed lists cut to `--top` items (3.6 or later). See [Compact JSON](#compact-json).                                                           |
 
 All scan options and shared output options above are accepted too; `--html`, `--csv`, and HTML format are analyze-only. Use `--format csv` to export a comparison.
 
@@ -430,7 +431,13 @@ Large trees can produce very long lists, mostly duplicate groups: 650 KB of JSON
 - **Lists that are cut:** `extensions`, the `items` of `largeFiles`, `duplicates`, `emptyFiles`, `emptyDirectories`, and `staleFiles`, the `files` of each listed duplicate group, and `errors` (counted against `summary.errors`). `largestFiles` and `largestDirectories` follow `--top` as always, and the tree keeps its own `omitted`.
 - **Follow up** with a focused scan when you need more: `dat . -d --compact -n 50` for more items, `dat . -d -n 0 --json | jq .duplicates` for one full section, `dat ./assets -d --compact` for a smaller scope, and `dat explain` for what was skipped.
 
-`--compact` implies `--json` and cannot be combined with another `--format`. Without it, JSON output is unchanged.
+**Comparisons** (3.6 or later). `dat compare <left> <right> --compact` does the same for a comparison: the `items` of `added`, `removed`, and `changed` are cut to the limit, while both sides' `summary` and `types`, `delta`, `unchanged`, and every `count`, `bytes`, and `delta` stay complete. `directories` already follows `--top`. Comparing an empty folder with a `node_modules` folder of 17,412 files gives 3.2 MB of JSON, or 4.5 KB with `--compact`:
+
+```jsonc
+"compact": { "limit": 10, "truncated": true, "omitted": { "added.items": 17402 } }
+```
+
+`--compact` implies `--json` and cannot be combined with another `--format`. Without it, JSON output is unchanged. It is a flag rather than a config key, so a config file never turns a person's report into JSON.
 
 Optional sections appear only when their report is on: `largeFiles`, `duplicates`, `emptyFiles`, `emptyDirectories`, `staleFiles`, `tree`, and `budgets`.
 
@@ -505,6 +512,7 @@ await writeFile('report.md', renderAnalysisMarkdown(result));
 | `analyze(path, options?)`                                                             | Analyze a tree. Options mirror the CLI flags: `exclude`, `gitignore`, `maxDepth`, `minSize`, `modifiedAfter`, `top`, `largeFiles`, `duplicates`, `empty`, `stale`, `tree`, `budgets`, `concurrency`, `signal`, `onProgress`, and more. |
 | `compare(left, right, options?)`                                                      | Diff two trees.                                                                                                                                                                                                                        |
 | `compactAnalysis(result, { limit })`                                                  | The `--compact` form of a result: lists cut to `limit`, totals kept, cuts listed in `compact`. Returns a new object.                                                                                                                   |
+| `compactComparison(result, { limit })`                                                | The same for a comparison (`compare --compact`): `added`, `removed`, and `changed` items cut to `limit`, totals kept. Returns a new object.                                                                                            |
 | `listDirectories(path, options?)`                                                     | The folders a scan would enter.                                                                                                                                                                                                        |
 | `explainPath(root, path, options?)`, `explainSkips(root, options?)`                   | Why a scan counts or skips one path, and everything a scan skips grouped by rule (`limit` caps listed entries). Render with `renderPathExplanation` and `renderSkipsExplanation`.                                                      |
 | `renderAnalysis`, `renderAnalysisMarkdown`, `renderAnalysisCsv`, `renderAnalysisHtml` | Render a result in any format. `renderComparison*` does the same for comparisons.                                                                                                                                                      |

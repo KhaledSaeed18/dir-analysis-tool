@@ -1,9 +1,13 @@
 import { Option, type Command } from '../command.ts';
+import { compactComparison } from '../../core/compact.ts';
 import { compare } from '../../core/compare.ts';
+import { stringifyJson } from '../../format/text.ts';
 import { renderComparisonAs } from '../../reporters/index.ts';
 import type { Context } from '../context.ts';
 import { terminalWidth } from '../io.ts';
+import { listLimit } from './analyze.ts';
 import {
+    addCompactOption,
     addOutputOptions,
     addScanOptions,
     explicitOptions,
@@ -21,6 +25,7 @@ Examples:
   $ dat compare ./a ./b --content            also detect same-size content changes
   $ dat compare old new -f markdown          a table for a pull request comment
   $ dat compare old new --json | jq .delta
+  $ dat compare old new --compact        bounded one-line JSON for scripts and agents
 `;
 
 export function registerCompare(program: Command, ctx: Context): void {
@@ -39,12 +44,13 @@ export function registerCompare(program: Command, ctx: Context): void {
         .addOption(
             new Option(
                 '-n, --top <n>',
-                'items per list (default: 10; 0 lists none); JSON and CSV list every file'
+                'items per list (default: 10; 0 lists none); JSON and CSV list every file, --compact cuts them to this many (10 with 0)'
             )
                 .argParser(integer(0))
                 .helpGroup('Report options:')
         );
     addOutputOptions(command, ['pretty', 'json', 'markdown', 'csv']);
+    addCompactOption(command);
     command.addHelpText('after', EXAMPLES);
     command.action(async (left: string, right: string, _options: unknown, cmd: Command) => {
         const cli = explicitOptions(cmd);
@@ -80,14 +86,16 @@ export function registerCompare(program: Command, ctx: Context): void {
             progress.clear();
         }
 
-        const text = renderComparisonAs(display.format, result, {
-            style: ctx.outputStyle(display.color, display.output !== undefined),
-            units: display.units,
-            width: terminalWidth(ctx.io),
-            limit: top ?? 10,
-            types: display.types,
-            extensions: false,
-        });
+        const text = display.compact
+            ? stringifyJson(compactComparison(result, { limit: listLimit(top) }))
+            : renderComparisonAs(display.format, result, {
+                  style: ctx.outputStyle(display.color, display.output !== undefined),
+                  units: display.units,
+                  width: terminalWidth(ctx.io),
+                  limit: top ?? 10,
+                  types: display.types,
+                  extensions: false,
+              });
         if (display.output) {
             const file = await ctx.writeFile(display.output, text);
             ctx.info(

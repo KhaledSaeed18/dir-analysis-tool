@@ -1,4 +1,11 @@
-import type { AnalysisResult, CompactInfo, CompactList, DuplicateGroup } from '../types.ts';
+import type {
+    AnalysisResult,
+    CompactInfo,
+    CompactList,
+    ComparisonCompactList,
+    ComparisonResult,
+    DuplicateGroup,
+} from '../types.ts';
 
 export interface CompactOptions {
     /** Maximum number of items kept in each list (a whole number of at least 0). */
@@ -17,10 +24,7 @@ export interface CompactOptions {
  * already bounded by `top` or by the tree's own per-folder limit.
  */
 export function compactAnalysis(result: AnalysisResult, options: CompactOptions): AnalysisResult {
-    const { limit } = options;
-    if (!Number.isSafeInteger(limit) || limit < 0) {
-        throw new RangeError(`compact limit must be a whole number of at least 0 (got ${limit}).`);
-    }
+    const limit = checkLimit(options.limit);
     const previous = result.compact?.omitted ?? {};
     const cuts: Array<[CompactList, number]> = [];
     const note = (list: CompactList, total: number, shown: number): void => {
@@ -82,4 +86,54 @@ export function compactAnalysis(result: AnalysisResult, options: CompactOptions)
     };
     out.compact = info;
     return out;
+}
+
+/**
+ * Bounds the file lists of a comparison to `limit` items, as
+ * {@link compactAnalysis} does for an analysis. Counts, sizes and deltas stay
+ * the full totals; what was cut is listed in `compact.omitted`. Returns a new
+ * result and leaves the input untouched.
+ *
+ * Cut: the `items` of `added`, `removed`, and `changed`. Not cut: the sides'
+ * summaries and types, `delta`, and `directories`, which `top` already bounds.
+ */
+export function compactComparison(
+    result: ComparisonResult,
+    options: CompactOptions
+): ComparisonResult {
+    const limit = checkLimit(options.limit);
+    const omitted: Partial<Record<ComparisonCompactList, number>> = {};
+    const cut = <T>(list: ComparisonCompactList, items: T[], count: number): T[] => {
+        const total = Math.max(count, items.length);
+        const shown = items.slice(0, limit);
+        if (total > shown.length) omitted[list] = total - shown.length;
+        return shown;
+    };
+
+    const info: CompactInfo<ComparisonCompactList> = { limit, truncated: false, omitted };
+    const out: ComparisonResult = {
+        ...result,
+        added: {
+            ...result.added,
+            items: cut('added.items', result.added.items, result.added.count),
+        },
+        removed: {
+            ...result.removed,
+            items: cut('removed.items', result.removed.items, result.removed.count),
+        },
+        changed: {
+            ...result.changed,
+            items: cut('changed.items', result.changed.items, result.changed.count),
+        },
+        compact: info,
+    };
+    info.truncated = Object.keys(omitted).length > 0;
+    return out;
+}
+
+function checkLimit(limit: number): number {
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+        throw new RangeError(`compact limit must be a whole number of at least 0 (got ${limit}).`);
+    }
+    return limit;
 }

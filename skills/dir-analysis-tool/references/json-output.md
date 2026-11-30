@@ -35,6 +35,8 @@
 
 Totals (`summary`, every `count`, `bytes`, `files`, `wastedBytes`) and `budgets` are never cut. `--compact` implies `--json`.
 
+`dat compare <left> <right> --compact` (3.6 or later) does the same for a comparison: the `items` of `added`, `removed`, and `changed` are cut to `--top`, and `compact.omitted` can hold `added.items`, `removed.items`, and `changed.items`. Every `count`, `bytes`, `delta`, both sides' `summary`, and `unchanged` stay complete; `directories` already follows `--top`.
+
 ## One-liners
 
 `node` is always available where `dat` runs, so these use it; `jq` equivalents are shown where they are shorter.
@@ -53,6 +55,9 @@ dat . -d -n 0 --json | jq '.duplicates.wastedBytes'
 
 # Bounded output for a big tree, and what it left out
 dat . -d --compact | jq '{groups: .duplicates.count, wasted: .duplicates.wastedBytes, omitted: .compact.omitted}'
+
+# What changed between two builds, bounded, and how much was left out (3.6 or later)
+dat compare dist-old dist-new --compact | jq '{delta: .delta.bytes, added: .added.count, changed: .changed.count, omitted: .compact.omitted}'
 
 # Budget results; the exit code is 2 when any rule fails
 dat dist -b "size<=2MB" -b "largest<500kB" -n 0 --json | jq -c '.budgets[] | {rule, actual, limit, passed}'
