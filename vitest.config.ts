@@ -13,7 +13,7 @@ const config: ViteUserConfig = defineConfig({
             reporter: ['text', 'lcov'],
             // A ratchet just under what the suite reaches today (CI measures it on
             // Linux, Node 24); raise it as coverage grows, never lower it.
-            thresholds: { statements: 94, branches: 87, functions: 95, lines: 95 },
+            thresholds: { statements: 95, branches: 88, functions: 95, lines: 96 },
         },
     },
 });
