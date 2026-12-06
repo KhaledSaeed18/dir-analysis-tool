@@ -12,7 +12,13 @@ import {
     type SizeStat,
     type TreeNode,
 } from '../types.ts';
-import { evaluateAllBudgets, parseBudget, requiredFeatures, type Budget } from './budgets.ts';
+import {
+    evaluateAllBudgets,
+    parseBudget,
+    requiredFeatures,
+    type Budget,
+    type FolderMetric,
+} from './budgets.ts';
 import { classify, emptyTypeStats, extensionOf } from './classify.ts';
 import { findDuplicates, type DuplicateCandidate, type DuplicateProgress } from './duplicates.ts';
 import { resolveScan, toBytes, type ScanSettings } from './options.ts';
@@ -97,7 +103,8 @@ export interface ScanTree {
         dirB: number,
         nameB: string | undefined
     ): number;
-    recordError(path: string, error: unknown): void;
+    /** `dir` is the folder the path is in, when known. */
+    recordError(path: string, error: unknown, dir?: number): void;
 }
 
 /** What a {@link Collector} needs while it collects: folder depths, and how to order paths. */
@@ -126,6 +133,8 @@ export interface Features {
     staleBefore: number | null;
     tree: { depth: number; limit: number } | null;
     budgets: Budget[];
+    /** Keep each folder's largest file, for a scoped `largest` rule. */
+    folderLargest: boolean;
 }
 
 /**
@@ -208,6 +217,10 @@ export async function analyze(path: string, options: AnalyzeOptions = {}): Promi
                 root: scanOptions.root,
                 dirs: scanner.dirs,
                 followSymlinks: scanOptions.followSymlinks,
+                own: (metric) =>
+                    metric === 'errors'
+                        ? perFolder(scanner.errorsByDir, scanner.dirs.length)
+                        : collector.ownValues(metric, scanner.dirs.length),
             });
         }
         result.durationMs = Math.round(performance.now() - started);
@@ -279,7 +292,17 @@ export function resolveFeatures(options: AnalyzeOptions, now: number): Features 
         staleBefore,
         tree,
         budgets,
+        folderLargest: budgets.some(
+            (b) => (b.scope !== undefined || b.pattern !== undefined) && b.metric === 'largest'
+        ),
     };
+}
+
+/** A per-folder map as an array indexed like the folders. */
+export function perFolder(map: ReadonlyMap<number, number>, length: number): Float64Array {
+    const values = new Float64Array(length);
+    for (const [dir, value] of map) values[dir] = value;
+    return values;
 }
 
 /**
@@ -306,6 +329,8 @@ export class Collector implements ScanVisitor {
     /** Tree data: subdirectories and largest files of each directory shallower than the tree depth. */
     #treeChildren: Map<number, number[]> | null = null;
     #treeFiles: Map<number, TopK<FileRef>> | null = null;
+    /** Each folder's largest file, kept only for a scoped `largest` rule. */
+    #ownLargest: Map<number, number> | null = null;
 
     /** @param stamps Keep each duplicate candidate's timestamps (see {@link DigestCache}). */
     constructor(features: Features, stamps = false) {
@@ -368,6 +393,7 @@ export class Collector implements ScanVisitor {
         if (other.#largestFileBytes > this.#largestFileBytes) {
             this.#largestFileBytes = other.#largestFileBytes;
         }
+        if (this.#features.folderLargest) this.#noteLargest(dir, other.#largestFileBytes);
         for (const ref of other.#topFiles?.sorted() ?? []) {
             if (this.#acceptsTop(ref.bytes)) this.#pushTop(move(ref));
         }
@@ -428,6 +454,7 @@ export class Collector implements ScanVisitor {
         this.#addType(classify(name, extension), 1, bytes);
         this.#addExtension(extension, 1, bytes);
         if (bytes > this.#largestFileBytes) this.#largestFileBytes = bytes;
+        if (features.folderLargest) this.#noteLargest(dir, bytes);
 
         let ref: FileRef | undefined;
         const makeRef = (): FileRef => (ref ??= { dir, name, bytes, mtimeMs });
@@ -475,6 +502,28 @@ export class Collector implements ScanVisitor {
         }
     }
 
+    #noteLargest(dir: number, bytes: number): void {
+        const largest = (this.#ownLargest ??= new Map());
+        if (bytes > (largest.get(dir) ?? 0)) largest.set(dir, bytes);
+    }
+
+    /**
+     * Each folder's own value of a scoped metric: its largest file, or how many of
+     * its files the large, empty, or stale report lists. Indexed like the folders.
+     */
+    ownValues(metric: Exclude<FolderMetric, 'errors'>, length: number): Float64Array {
+        if (metric === 'largest') return perFolder(this.#ownLargest ?? new Map(), length);
+        const refs =
+            metric === 'large'
+                ? this.#large?.refs
+                : metric === 'empty'
+                  ? this.#empty
+                  : this.#stale?.refs;
+        const values = new Float64Array(length);
+        for (const ref of refs ?? []) values[ref.dir]!++;
+        return values;
+    }
+
     #addCandidate(candidate: Candidate): void {
         const bySize = (this.#bySize ??= new Map());
         const existing = bySize.get(candidate.bytes);
@@ -506,7 +555,8 @@ export class Collector implements ScanVisitor {
             concurrency,
             signal,
             onProgress,
-            onError: (c, error) => scanner.recordError(scanner.relativePath(c.dir, c.name), error),
+            onError: (c, error) =>
+                scanner.recordError(scanner.relativePath(c.dir, c.name), error, c.dir),
             cache,
         });
 

@@ -1,4 +1,4 @@
-import { formatBudgetActual } from '../core/budgets.ts';
+import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { createStyle, type Style } from '../format/style.ts';
 import { formatAge, formatElapsed } from '../format/time.ts';
@@ -223,11 +223,27 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
         const failed = result.budgets.filter((b) => !b.passed).length;
         r.heading('Budgets', failed > 0 ? s.red(`${failed} failed`) : s.green('all passed'));
         for (const budget of result.budgets) {
-            const actual = formatBudgetActual(budget, r.units);
             const mark = budget.passed ? s.green('✔') : s.red('✘');
-            r.line(
-                `   ${mark} ${padEndVisible(escapeControl(budget.rule), 24)} ${budget.unmatched ? s.red(actual) : `${s.dim('actual')} ${budget.passed ? actual : s.red(actual)}`}`
-            );
+            const words = describeBudget(budget, r.units);
+            const actual = formatBudgetActual(budget, r.units);
+            const outcome =
+                words === null
+                    ? `${s.dim('actual')} ${budget.passed ? actual : s.red(actual)}`
+                    : budget.passed
+                      ? words
+                      : s.red(words);
+            r.line(`   ${mark} ${padEndVisible(escapeControl(budget.rule), 24)} ${outcome}`);
+            const failures = budget.failures ?? [];
+            const shown = failures.slice(0, r.limit);
+            for (const failure of shown) {
+                const value = formatBudgetValue(budget, failure.actual, r.units);
+                r.line(
+                    `       ${fitPath(failure.path, r.room(24 + value.length))}  ${s.dim('actual')} ${s.red(value)}`
+                );
+            }
+            if (failures.length > shown.length) {
+                r.line(`       ${s.dim(`… ${formatCount(failures.length - shown.length)} more`)}`);
+            }
         }
     }
 

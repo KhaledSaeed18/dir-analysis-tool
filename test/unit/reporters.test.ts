@@ -200,6 +200,42 @@ describe('format dispatch', () => {
     });
 });
 
+describe('pattern budgets', () => {
+    it('list the failing folders in every format', async () => {
+        const root = await fixture({
+            'p/a/x.bin': bytes(3000),
+            'p/b/x.bin': bytes(100),
+            'p/c/x.bin': bytes(5000),
+        });
+        const result = await analyze(root, {
+            budgets: ['p/*:size<=2kB', 'p/*:size<1MB', 'q/*:size<1'],
+        });
+        const pretty = renderAnalysis(result, { width: 120 });
+        expect(pretty).toMatch(/✘ p\/\*:size<=2kB\s+2 of 3 folders failed/);
+        expect(pretty).toMatch(/ {7}p\/a\s+actual 3 kB/);
+        expect(pretty).toMatch(/ {7}p\/c\s+actual 5 kB/);
+        expect(pretty).toMatch(/✔ p\/\*:size<1MB\s+3 folders passed; nearest the limit 5 kB/);
+        expect(pretty).toMatch(/✘ q\/\*:size<1\s+no folder matches/);
+        const one = renderAnalysis(result, { limit: 1 });
+        expect(one).toContain('… 1 more');
+
+        const md = renderAnalysisMarkdown(result);
+        expect(md).toContain(
+            '| ❌ | `p/*:size<=2kB` | 2 of 3 folders failed: `p/a` 3 kB, `p/c` 5 kB |'
+        );
+        expect(md).toContain('| ❌ | `q/*:size<1` | no folder matches |');
+        expect(renderAnalysisMarkdown(result, { limit: 1 })).toContain(
+            '2 of 3 folders failed: `p/a` 3 kB, …and 1 more'
+        );
+
+        const html = renderAnalysisHtml(result);
+        expect(html).toContain(
+            '<span class="muted">2 of 3 folders failed: <code>p/a</code> 3 kB, <code>p/c</code> 5 kB</span>'
+        );
+        expect(renderAnalysisHtml(result, { limit: 1 })).toContain('and 1 more</span>');
+    });
+});
+
 describe('scoped budgets', () => {
     async function scopedResult() {
         const root = await fixture({ 'dist/app.js': bytes(3000), 'top.txt': 'x' });

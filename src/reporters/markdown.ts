@@ -1,9 +1,10 @@
-import { formatBudgetActual } from '../core/budgets.ts';
+import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { escapeControl, formatCount, formatPercent, plural } from '../format/text.ts';
 import {
     CATEGORIES,
     type AnalysisResult,
+    type BudgetResult,
     type ComparisonResult,
     type FileEntry,
 } from '../types.ts';
@@ -49,6 +50,19 @@ export function renderAnalysisMarkdown(
     const b = (n: number): string => formatBytes(n, units);
     const sum = result.summary;
     const out: string[] = [];
+    const budgetOutcome = (x: BudgetResult): string => {
+        const words = describeBudget(x, units);
+        if (words === null) return formatBudgetActual(x, units);
+        const failures = x.failures ?? [];
+        if (failures.length === 0) return words;
+        const listed = failures
+            .slice(0, limit)
+            .map((f) => `${mdCode(f.path)} ${formatBudgetValue(x, f.actual, units)}`);
+        if (failures.length > limit) {
+            listed.push(`…and ${formatCount(failures.length - limit)} more`);
+        }
+        return `${words}: ${listed.join(', ')}`;
+    };
     const more = (shown: number, total: number): void => {
         if (total > shown) out.push('', `<sub>…and ${formatCount(total - shown)} more</sub>`);
     };
@@ -91,7 +105,7 @@ export function renderAnalysisMarkdown(
                 result.budgets.map((x) => [
                     x.passed ? '✅' : '❌',
                     mdCode(x.rule),
-                    formatBudgetActual(x, units),
+                    budgetOutcome(x),
                 ])
             )
         );

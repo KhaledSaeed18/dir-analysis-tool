@@ -4,6 +4,7 @@ import type { AnalysisResult, ScanError } from '../types.ts';
 import {
     Collector,
     createProgressReporter,
+    perFolder,
     resolveFeatures,
     type AnalyzeOptions,
     type CollectingTree,
@@ -377,6 +378,7 @@ export class LiveAnalysis {
             c.filtered += folder.filtered;
             c.symlinks += folder.symlinks;
             c.errors += folder.errorCount;
+            if (folder.errorCount > 0) tree.errorsByDir.set(i, folder.errorCount);
             if (folder.errors) errors.push(...folder.errors);
             collector.directory(i, tree.dirs[i]!);
             collector.absorb(folder.collector, i);
@@ -410,6 +412,10 @@ export class LiveAnalysis {
                 root: this.#scan.options.root,
                 dirs: tree.dirs,
                 followSymlinks: this.#scan.options.followSymlinks,
+                own: (metric) =>
+                    metric === 'errors'
+                        ? perFolder(tree.errorsByDir, tree.dirs.length)
+                        : collector.ownValues(metric, tree.dirs.length),
             });
         }
         result.durationMs = Math.round(performance.now() - started);
@@ -483,8 +489,12 @@ class MergedTree implements ScanTree {
         return compareRelativePaths(this.dirs, dirA, nameA, dirB, nameB);
     }
 
-    recordError(path: string, error: unknown): void {
+    /** Errors by the folder they happened in: each folder's scan errors, then hashing errors. */
+    readonly errorsByDir: Map<number, number> = new Map();
+
+    recordError(path: string, error: unknown, dir = -1): void {
         this.counters.errors++;
+        if (dir >= 0) this.errorsByDir.set(dir, (this.errorsByDir.get(dir) ?? 0) + 1);
         if (this.errors.length < MAX_ERROR_DETAILS) this.errors.push(scanError(path, error));
     }
 }

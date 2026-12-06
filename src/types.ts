@@ -107,19 +107,36 @@ export type BudgetOperator = '<' | '<=' | '>' | '>=' | '=' | '!=';
  */
 export type BudgetUnmatched = 'missing' | 'not-a-directory' | 'not-scanned';
 
+/** A folder that failed a pattern rule. */
+export interface BudgetFailure {
+    /** Relative to the root, with `/` separators. */
+    path: string;
+    actual: number;
+}
+
 export interface BudgetResult {
-    /** The rule as written, for example `size<=500MB` or `dist:size<=2MB`. */
+    /** The rule as written, for example `size<=500MB`, `dist:size<=2MB`, or `apps/web-*:size<=2MB`. */
     rule: string;
-    /** Scoped rules only: the folder measured, relative to the root, with `/` separators. */
+    /** Folder rules only: the folder measured, relative to the root, with `/` separators. */
     scope?: string;
+    /** Pattern rules only: the folder pattern, relative to the root. Each matching folder is judged. */
+    pattern?: string;
     metric: BudgetMetric;
     operator: BudgetOperator;
     limit: number;
-    /** The measured value; 0 when `unmatched` is set. */
+    /**
+     * The measured value; 0 when `unmatched` is set. For a pattern, the value of the
+     * folder furthest past the limit, or closest to it when all pass; 0 with no match.
+     */
     actual: number;
+    /** For a pattern: at least one folder matched and every match passed. */
     passed: boolean;
-    /** Scoped rules only, when the folder has no totals in this scan; the rule then fails. */
+    /** Folder rules only, when the folder has no totals in this scan; the rule then fails. */
     unmatched?: BudgetUnmatched;
+    /** Pattern rules only: how many scanned folders matched. 0 fails the rule. */
+    matched?: number;
+    /** Pattern rules only: every matching folder that failed, sorted by path. Never cut. */
+    failures?: BudgetFailure[];
 }
 
 export interface Summary {
