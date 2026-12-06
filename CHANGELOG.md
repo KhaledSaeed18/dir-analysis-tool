@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.8.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.7.0...v3.8.0) (2026-12-06)
+
+### Features
+
+* **budgets:** check every folder a pattern matches, and scope more metrics ([8ae216b](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/8ae216bc5c34736f1d56a92922d3c3fd9fd58b4c))
+
 ## [3.7.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.6.0...v3.7.0) (2026-12-06)
 
 ### Features
