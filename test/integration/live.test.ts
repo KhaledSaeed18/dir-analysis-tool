@@ -167,6 +167,24 @@ const OPTION_SETS: Array<[string, AnalyzeOptions]> = [
     ],
     ['excludes and filters', { exclude: ['*.log', 'a.b/'], minSize: 2, defaultExcludes: false }],
     ['depth limit', { maxDepth: 1, top: 50 }],
+    [
+        'folder budgets',
+        {
+            maxDepth: 2,
+            budgets: [
+                'a:files<=20',
+                'a/b:size<1kB',
+                'a/b:dirs=0',
+                'a/b/c:files>=0',
+                'zz:disk>0',
+                'vacant:files=0',
+                'logs:size<1',
+                'node_modules:files=0',
+                'nope:files=0',
+                'old.txt:files=1',
+            ],
+        },
+    ],
 ];
 
 describe('LiveAnalysis (#34)', () => {

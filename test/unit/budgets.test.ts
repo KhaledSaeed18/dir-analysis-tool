@@ -93,3 +93,82 @@ describe('budgets', () => {
         expect(evaluateBudgets(budgets, bare).map((b) => b.actual)).toEqual([0, 0, 0, 0, 0]);
     });
 });
+
+describe('parseBudget: scoped rules', () => {
+    it('takes the folder before the last ":" that a rule follows', () => {
+        expect(parseBudget('dist:size<=2MB')).toEqual({
+            rule: 'dist:size<=2MB',
+            scope: 'dist',
+            metric: 'size',
+            operator: '<=',
+            limit: 2_000_000,
+        });
+        expect(parseBudget(' public/images : files < 500 ')).toMatchObject({
+            rule: 'public/images : files < 500',
+            scope: 'public/images',
+            metric: 'files',
+            limit: 500,
+        });
+        expect(parseBudget('a:b:disk<1MB').scope).toBe('a:b');
+        expect(parseBudget('dist:DIRS=0')).toMatchObject({ scope: 'dist', metric: 'dirs' });
+    });
+
+    it.each([
+        ['./dist/:size<1', 'dist'],
+        ['dist//assets/.:size<1', 'dist/assets'],
+        ['a/./b:size<1', 'a/b'],
+    ])('normalizes %s to %s', (rule, scope) => {
+        expect(parseBudget(rule).scope).toBe(scope);
+    });
+
+    it('treats the root as a whole-tree rule', () => {
+        expect(parseBudget('.:size<1')).toEqual({
+            rule: '.:size<1',
+            metric: 'size',
+            operator: '<',
+            limit: 1,
+        });
+        expect(parseBudget('./:files=0')).not.toHaveProperty('scope');
+    });
+
+    it.skipIf(process.platform !== 'win32')('accepts \\ as a separator on Windows', () => {
+        expect(parseBudget('dist\\assets:size<1').scope).toBe('dist/assets');
+        expect(() => parseBudget('C:\\dist:size<1')).toThrow(/relative/);
+    });
+
+    it.skipIf(process.platform === 'win32')('keeps \\ as part of a name elsewhere', () => {
+        expect(parseBudget('a\\b:size<1').scope).toBe('a\\b');
+    });
+
+    it.each([
+        ['/abs:size<1', /must be relative/],
+        ['../x:size<1', /inside the analyzed directory/],
+        ['a/../../x:size<1', /inside the analyzed directory/],
+        [':size<1', /folder before ":" is empty/],
+        ['  :size<1', /folder before ":" is empty/],
+        ['a/*:size<1', /patterns/],
+        ['a?:size<1', /patterns/],
+        ['[ab]:size<1', /patterns/],
+        ['dist:largest<1MB', /largest can't be scoped/],
+        ['dist:duplicates=0', /duplicates can't be scoped/],
+        ['dist:errors=0', /errors can't be scoped/],
+        ['dist:speed<1', /Unknown budget metric/],
+        ['dist:files<1.5', /whole number/],
+        ['dist:nonsense', /Invalid budget/],
+    ])('rejects %s', (rule, message) => {
+        expect(() => parseBudget(rule)).toThrow(message);
+    });
+
+    it('keeps whole-tree rules without a scope field', () => {
+        expect(Object.keys(parseBudget('size<1'))).toEqual(['rule', 'metric', 'operator', 'limit']);
+    });
+});
+
+describe('evaluateBudgets: scoped rules', () => {
+    it('refuses scoped rules, which need the folder totals of a scan', () => {
+        const result = { summary: { bytes: 1 } } as unknown as AnalysisResult;
+        expect(() => evaluateBudgets([parseBudget('dist:size<1')], result)).toThrow(
+            /evaluated by analyze/
+        );
+    });
+});

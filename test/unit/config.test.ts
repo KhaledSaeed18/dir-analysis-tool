@@ -30,7 +30,7 @@ describe('validateConfig', () => {
             tree: true,
             treeDepth: 2,
             units: 'si',
-            budgets: ['size<=1GB'],
+            budgets: ['size<=1GB', 'dist:size<=2MB'],
         };
         const result = validateConfig(config);
         expect(result.errors).toEqual([]);
@@ -48,10 +48,11 @@ describe('validateConfig', () => {
             newerThan: 'whenever',
             exclude: 'a',
             units: 'metric',
-            budgets: ['speed<1'],
+            budgets: ['dist:largest<1MB'],
             minSize: [],
         });
         expect(result.errors).toHaveLength(9);
+        expect(result.errors.join('\n')).toMatch(/largest can't be scoped/);
         expect(result.errors.join('\n')).toMatch(
             /"top" must be an integer of at least 0 \(got -1\)/
         );

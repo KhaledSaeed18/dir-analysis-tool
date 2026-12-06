@@ -2,11 +2,12 @@ import type { Command } from '../command.ts';
 import { analyze, type AnalyzeOptions } from '../../core/analyze.ts';
 import { compactAnalysis } from '../../core/compact.ts';
 import { formatBudgetActual } from '../../core/budgets.ts';
-import { stringifyJson } from '../../format/text.ts';
 import { renderAnalysisCsv } from '../../reporters/csv.ts';
 import { renderAnalysisHtml } from '../../reporters/html.ts';
 import { renderAnalysisAs } from '../../reporters/index.ts';
-import type { AnalysisResult } from '../../types.ts';
+import type { AnalysisResult, BudgetResult } from '../../types.ts';
+import { escapeControl, stringifyJson } from '../../format/text.ts';
+import { joinRelative } from '../../core/paths.ts';
 import type { Context } from '../context.ts';
 import { ExitCode, terminalWidth } from '../io.ts';
 import {
@@ -172,9 +173,28 @@ export function reportBudgets(
     // Pretty output already shows budgets on the terminal; say it on stderr for every other case.
     if (display.format === 'pretty' && !display.output) return;
     for (const budget of failed) {
-        const actual = formatBudgetActual(budget, display.units);
-        ctx.io.stderr.write(`${ctx.err.red('budget failed')} ${budget.rule} (actual ${actual})\n`);
+        const rule = escapeControl(budget.rule);
+        ctx.io.stderr.write(
+            `${ctx.err.red('budget failed')} ${rule} (${budgetCause(ctx, result, budget, display)})\n`
+        );
     }
+}
+
+/** Why a budget failed: its measured value, or why its folder has no totals. */
+function budgetCause(
+    ctx: Context,
+    result: AnalysisResult,
+    budget: BudgetResult,
+    display: DisplaySettings
+): string {
+    const scope = budget.scope === undefined ? '' : escapeControl(budget.scope);
+    if (budget.unmatched === 'missing') return `folder not found: ${scope}`;
+    if (budget.unmatched === 'not-a-directory') return `not a folder: ${scope}`;
+    if (budget.unmatched === 'not-scanned') {
+        const path = ctx.displayPath(joinRelative(result.root, budget.scope!));
+        return `folder not scanned: excluded, ignored, or beyond --max-depth; dat explain ${path} says why`;
+    }
+    return `actual ${formatBudgetActual(budget, display.units)}`;
 }
 
 /** Items printed per list: the --top value, or 10 when the top lists are turned off. */

@@ -111,6 +111,42 @@ describe.skipIf(isWindows)('file names with control characters', () => {
         expect(missing.stderr).not.toContain(ESC);
     });
 
+    it('are escaped in folder budgets, and stay exact in JSON', async () => {
+        const folder = `bad${ESC}]0;pwned\u0007\u202e`;
+        const root = await fixture({ [`${folder}/in.txt`]: 'x' });
+        const rule = `${folder}:files<1`;
+        const missing = `gone\nline:files=0`;
+        const pretty = await cli([root, '--no-config', '--no-color', '-b', rule, '-b', missing]);
+        expect(pretty.code).toBe(2);
+        expect(escapeControlInLines(pretty.stdout)).toBe(pretty.stdout);
+        expect(pretty.stdout).toContain('bad\\x1b]0;pwned\\x07\\u202e:files<1');
+        expect(pretty.stdout).toContain('gone\\nline:files=0');
+
+        const result = await cli([root, '--no-config', '-j', '-b', rule, '-b', missing]);
+        expect(result.code).toBe(2);
+        expect(result.stderr).toContain(
+            'budget failed bad\\x1b]0;pwned\\x07\\u202e:files<1 (actual 1)'
+        );
+        expect(result.stderr).toContain('(folder not found: gone\\nline)');
+        expect(escapeControlInLines(result.stderr)).toBe(result.stderr);
+        const budgets = JSON.parse(result.stdout).budgets as Array<{ scope: string }>;
+        expect(budgets.map((b) => b.scope)).toEqual([folder, 'gone\nline']);
+
+        const md = renderAnalysisAs(
+            'markdown',
+            await analyze(root, { budgets: [rule, missing] }),
+            options
+        );
+        expect(escapeControlInLines(md)).toBe(md);
+        expect(md).toContain('folder not found');
+
+        // "[" is reserved for folder patterns; the rejection is escaped too.
+        const rejected = await cli([root, '--no-config', '-b', `dir${ESC}[2J:files<1`]);
+        expect(rejected.code).toBe(1);
+        expect(rejected.stderr).toMatch(/patterns/);
+        expect(rejected.stderr).not.toContain(ESC);
+    });
+
     it('are escaped when config warnings quote an untrusted config file', async () => {
         const root = await fixture({
             '.dir-analyzer.json': JSON.stringify({ [`bad${ESC}[31mkey`]: 1 }),

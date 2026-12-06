@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js 22.12 or later and a shell. Runs dir-analysis-tool 3.2 or later (below 4) from npm (installed or through npx); network access is needed only if npx must download it.
 metadata:
   author: Khaled Saeed
-  version: '1.3.0'
+  version: '1.4.0'
   homepage: https://github.com/KhaledSaeed18/dir-analysis-tool
 ---
 
@@ -107,12 +107,15 @@ A budget is `<metric><operator><value>` with operators `<`, `<=`, `>`, `>=`, `=`
 dat dist -b "size<=2MB" -b "largest<500kB" --json        # check; exit code 2 if any rule fails
 dat dist -b "size<=2MB" -e '*.map' --json                # exclude source maps from the measurement
 dat . -g -b "duplicates=0" -b "wasted<1MB"               # no duplicates among files Git does not ignore
+dat . -b "packages/web/dist:size<=2MB" --json            # one folder's limit, in the same scan (3.7 or later)
 ```
+
+**Folder budgets (3.7 or later).** `<folder>:<rule>` measures one folder, given relative to the scanned directory with `/` (for example `public/images:files<300`). Only `size`, `disk`, `files`, and `dirs` can be scoped; patterns such as `packages/*/dist` are rejected with exit code 1, so write one rule per folder. A folder the scan didn't find fails its rule even with `files=0`; its result has `unmatched`: `missing` (nothing there: check the spelling, letter case, and whether the build ran), `not-a-directory`, or `not-scanned` (excluded, ignored, beyond `--max-depth`, or behind a symlink; run `dat explain <path>` with the same options). Prefer one scan with several folder rules over one `dat` run per folder.
 
 Important behavior:
 
 - **Config files add budgets.** `dat` reads `.dir-analyzer.json` or `dir-analyzer.config.json` from the scanned directory or any parent, and its `budgets` are combined with your `-b` rules. Look at every entry in the `budgets` array, not only the rules you passed. Use `--no-config` only to answer "do just these rules pass?", and mention that the project config would add more.
-- `budgets[]` in the JSON has `rule`, `metric`, `limit`, `actual`, and `passed` for every rule; sizes are bytes.
+- `budgets[]` in the JSON has `rule`, `metric`, `limit`, `actual`, and `passed` for every rule; sizes are bytes. Folder rules also have `scope`, and `unmatched` when the folder wasn't found (then `actual` is 0 and the rule failed: report the reason, not "0 bytes").
 - The scan options apply to the budget: `-e`, `-g`, and default excludes change what is measured. State them in the answer.
 
 Report each rule as passed or failed with the actual value against the limit, the overall result (exit code 2 means at least one failed), and for failures, what to look at (for example the largest files from `largestFiles[]`).
