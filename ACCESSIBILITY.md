@@ -10,7 +10,7 @@ dir-analysis-tool should be usable by everyone who works in a terminal or reads 
 
 ## Terminal output
 
-**Numbers carry the meaning.** Every bar in the type and extension breakdowns sits next to its size, its percentage and its file count, and every list item shows its size. The budgets heading counts failures in words (`Budgets  1 failed`), each rule is listed with its measured value (or, for a folder rule whose folder wasn't found, the reason in words, such as `folder not found`), and the exit code says whether any failed; the README lists them under [Exit codes](https://github.com/KhaledSaeed18/dir-analysis-tool#exit-codes).
+**Numbers carry the meaning.** Every bar in the type and extension breakdowns sits next to its size, its percentage and its file count, and every list item shows its size. The budgets heading counts failures in words (`Budgets  1 failed`), each rule is listed with its measured value (or in words: why a folder rule's folder has no value, such as `folder not found`, or how many folders a pattern rule matched and which failed), and the exit code says whether any failed; the README lists them under [Exit codes](https://github.com/KhaledSaeed18/dir-analysis-tool#exit-codes).
 
 **Color is optional and off when it can't help.** Colors are used only when output is an interactive terminal. They are off when output is piped or written to a file, when `NO_COLOR` is set, when `TERM=dumb`, or with `--no-color`. The colors are the terminal's own standard ones, so your terminal theme decides how they look.
 

@@ -209,6 +209,8 @@ export interface ScanCounters {
 export class Scanner {
     readonly dirs: DirNode[] = [];
     readonly errors: ScanError[] = [];
+    /** Errors by the folder they happened in (the folder itself, or an entry in it). */
+    readonly errorsByDir: Map<number, number> = new Map();
     readonly counters: ScanCounters = {
         files: 0,
         bytes: 0,
@@ -627,6 +629,7 @@ export class Scanner {
     /** Counts an error and keeps its details, up to {@link MAX_ERROR_DETAILS}. */
     recordError(path: string, error: unknown, dir = -1): void {
         this.counters.errors++;
+        if (dir >= 0) this.errorsByDir.set(dir, (this.errorsByDir.get(dir) ?? 0) + 1);
         const detail = scanError(path, error);
         if (dir >= 0) this.#options.onError?.(dir, detail);
         if (this.errors.length < MAX_ERROR_DETAILS) this.errors.push(detail);

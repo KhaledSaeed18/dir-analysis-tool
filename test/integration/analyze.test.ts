@@ -591,8 +591,219 @@ describe('analyze: scoped budgets', () => {
 
     it('rejects a metric that cannot be scoped', async () => {
         const root = await fixture(tree);
-        await expect(analyze(root, { budgets: ['dist:largest<1'] })).rejects.toThrow(
+        await expect(analyze(root, { budgets: ['dist:wasted<1'] })).rejects.toThrow(
             /can't be scoped/
         );
     });
+});
+
+describe('analyze: pattern budgets', () => {
+    const packages = {
+        'packages/a/dist/x.js': bytes(1000),
+        'packages/b/dist/x.js': bytes(3000),
+        'packages/b/dist/deep/dist/y.js': bytes(500),
+        'packages/c/dist/x.js': bytes(2000),
+        'packages/c/src/z.ts': bytes(10),
+        'packages/dist/top.js': bytes(5),
+    };
+
+    it('judges every matching folder on its own and lists those that fail', async () => {
+        const root = await fixture(packages);
+        const result = await analyze(root, {
+            budgets: [
+                'packages/*/dist:size<=5000',
+                'packages/*/dist:size<=2000',
+                'packages/*/dist:size<1000',
+                'packages/*/dist:size>=1000',
+                'packages/*/dist:files=1',
+                'packages/*/dist:size!=3500',
+            ],
+        });
+        const [all, some, none, atLeast, equal, notEqual] = result.budgets!;
+        expect(all).toEqual({
+            rule: 'packages/*/dist:size<=5000',
+            pattern: 'packages/*/dist',
+            metric: 'size',
+            operator: '<=',
+            limit: 5000,
+            actual: 3500, // the folder closest to the limit
+            passed: true,
+            matched: 3,
+            failures: [],
+        });
+        expect(some).toMatchObject({
+            actual: 3500,
+            passed: false,
+            matched: 3,
+            failures: [{ path: 'packages/b/dist', actual: 3500 }],
+        });
+        expect(none).toMatchObject({
+            actual: 3500, // the folder furthest past the limit
+            failures: [
+                { path: 'packages/a/dist', actual: 1000 },
+                { path: 'packages/b/dist', actual: 3500 },
+                { path: 'packages/c/dist', actual: 2000 },
+            ],
+        });
+        expect(atLeast).toMatchObject({ actual: 1000, passed: true });
+        expect(equal).toMatchObject({
+            actual: 2,
+            passed: false,
+            failures: [{ path: 'packages/b/dist', actual: 2 }],
+        });
+        expect(notEqual).toMatchObject({
+            actual: 3500,
+            passed: false,
+            failures: [{ path: 'packages/b/dist', actual: 3500 }],
+        });
+    });
+
+    it('matches like a root-anchored gitignore glob', async () => {
+        const root = await fixture({
+            ...packages,
+            'apps/web1/a.txt': 'x',
+            'apps/web2/a.txt': 'x',
+            'apps/webx/a.txt': 'x',
+            '[odd]/a.txt': 'x',
+        });
+        const result = await analyze(root, {
+            budgets: [
+                '**/dist:files<0',
+                'packages/**/dist:files<0',
+                'packages/*:files<0',
+                'apps/web?:files<0',
+                'apps/web[12]:files<0',
+                '[[]odd]:files<0',
+                '*:files<0',
+            ],
+        });
+        const failed = result.budgets!.map((b) => b.failures!.map((f) => f.path));
+        expect(failed[0]).toEqual([
+            'packages/a/dist',
+            'packages/b/dist',
+            'packages/b/dist/deep/dist',
+            'packages/c/dist',
+            'packages/dist',
+        ]);
+        expect(failed[1]).toEqual(failed[0]);
+        expect(failed[2]).toEqual(['packages/a', 'packages/b', 'packages/c', 'packages/dist']);
+        expect(failed[3]).toEqual(['apps/web1', 'apps/web2', 'apps/webx']);
+        expect(failed[4]).toEqual(['apps/web1', 'apps/web2']);
+        expect(failed[5]).toEqual(['[odd]']);
+        expect(failed[6]).toEqual(['[odd]', 'apps', 'packages']);
+    });
+
+    it('fails a pattern that matches no folder', async () => {
+        const root = await fixture(packages);
+        const result = await analyze(root, {
+            budgets: ['apps/*/dist:size<1MB', 'packages/*/dist:files=0'],
+        });
+        expect(result.budgets?.[0]).toMatchObject({
+            actual: 0,
+            passed: false,
+            matched: 0,
+            failures: [],
+        });
+        expect(result.budgets?.[0]).not.toHaveProperty('unmatched');
+    });
+
+    it('sees only the folders the scan entered', async () => {
+        const root = await fixture({ ...packages, '.gitignore': 'packages/c/\n' });
+        const result = await analyze(root, {
+            gitignore: true,
+            exclude: ['packages/a/'],
+            budgets: ['packages/*/dist:files>=0'],
+        });
+        expect(result.budgets?.[0]?.matched).toBe(1);
+        const shallow = await analyze(root, {
+            maxDepth: 2,
+            budgets: ['packages/*/dist:files>=0', 'packages/*:files>=0'],
+        });
+        expect(shallow.budgets?.map((b) => b.matched)).toEqual([0, 4]);
+    });
+});
+
+describe('analyze: more scoped metrics', () => {
+    const OLD = new Date('2015-01-01T00:00:00Z');
+
+    it('measures largest, large, empty and stale per folder and per pattern', async () => {
+        const root = await fixture({
+            'a/big.bin': bytes(3000),
+            'a/sub/bigger.bin': bytes(5000),
+            'a/sub/empty.txt': '',
+            'a/old.txt': { content: 'old', mtime: OLD },
+            'b/small.bin': bytes(100),
+            'b/empty.txt': '',
+            'b/sub/old.txt': { content: 'o', mtime: OLD },
+            'c/none.txt': 'x',
+        });
+        const result = await analyze(root, {
+            largeFiles: 1000,
+            stale: '2020-01-01',
+            budgets: [
+                'a:largest=5000',
+                'a/sub:largest=5000',
+                'b:largest=100',
+                'a:large=2',
+                'b:large=0',
+                'a:empty=1',
+                'b:empty=1',
+                'a:stale=1',
+                'b/sub:stale=1',
+                '*:largest<=5000',
+                '*:empty=0',
+                '*:stale=0',
+            ],
+        });
+        expect(result.budgets?.map((b) => [b.rule, b.actual, b.passed])).toEqual([
+            ['a:largest=5000', 5000, true],
+            ['a/sub:largest=5000', 5000, true],
+            ['b:largest=100', 100, true],
+            ['a:large=2', 2, true],
+            ['b:large=0', 0, true],
+            ['a:empty=1', 1, true],
+            ['b:empty=1', 1, true],
+            ['a:stale=1', 1, true],
+            ['b/sub:stale=1', 1, true],
+            ['*:largest<=5000', 5000, true],
+            ['*:empty=0', 1, false],
+            ['*:stale=0', 1, false],
+        ]);
+        expect(result.budgets?.[10]?.failures?.map((f) => f.path)).toEqual(['a', 'b']);
+    });
+
+    it('turns on the reports a scoped rule needs', async () => {
+        const root = await fixture({ 'a/x.txt': 'x' });
+        const result = await analyze(root, { budgets: ['a:large=0', '*:empty=0', 'a:stale=0'] });
+        expect(result.largeFiles).toBeDefined();
+        expect(result.emptyFiles).toBeDefined();
+        expect(result.staleFiles).toBeDefined();
+        expect(result.budgets?.every((b) => b.passed)).toBe(true);
+    });
+
+    it.skipIf(isWindows || isRoot)(
+        'counts unreadable paths in the folder they are in',
+        async () => {
+            const root = await fixture({
+                'a/ok.txt': 'x',
+                'a/locked/secret.txt': 'x',
+                'b/ok.txt': 'x',
+            });
+            await chmod(join(root, 'a', 'locked'), 0o000);
+            try {
+                const result = await analyze(root, {
+                    budgets: ['a:errors=1', 'a/locked:errors=1', 'b:errors=0', '*:errors=0'],
+                });
+                expect(result.budgets?.map((b) => [b.actual, b.passed])).toEqual([
+                    [1, true],
+                    [1, true],
+                    [0, true],
+                    [1, false],
+                ]);
+                expect(result.budgets?.[3]?.failures).toEqual([{ path: 'a', actual: 1 }]);
+            } finally {
+                await chmod(join(root, 'a', 'locked'), 0o755);
+            }
+        }
+    );
 });

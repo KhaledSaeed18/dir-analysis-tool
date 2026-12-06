@@ -125,8 +125,16 @@ export const CONFIG_FIELDS: Readonly<Record<keyof DatConfig, Field>> = {
     budgets: {
         type: { kind: 'strings', item: (rule) => void parseBudget(rule) },
         description:
-            'Rules that must hold, or the run exits with code 2. Metrics: size, disk, files, dirs, largest, large, duplicates, wasted, empty, stale, errors. Prefix a rule with a folder relative to the analyzed directory to measure only that folder ("dist:size<=2MB"; size, disk, files, and dirs); a folder the scan does not find fails its rule.',
-        examples: [['size<=500MB', 'duplicates=0', 'largest<50MB', 'dist:size<=2MB']],
+            'Rules that must hold, or the run exits with code 2. Metrics: size, disk, files, dirs, largest, large, duplicates, wasted, empty, stale, errors. Prefix a rule with a folder relative to the analyzed directory to measure only that folder ("dist:size<=2MB"), or with a pattern to check every folder it matches ("packages/*/dist:size<=2MB"); every metric but duplicates and wasted. A folder the scan does not find, or a pattern that matches none, fails its rule.',
+        examples: [
+            [
+                'size<=500MB',
+                'duplicates=0',
+                'largest<50MB',
+                'dist:size<=2MB',
+                'packages/*/dist:largest<500kB',
+            ],
+        ],
     },
 };
 

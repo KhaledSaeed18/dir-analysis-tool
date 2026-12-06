@@ -1,7 +1,7 @@
 import type { Command } from '../command.ts';
 import { analyze, type AnalyzeOptions } from '../../core/analyze.ts';
 import { compactAnalysis } from '../../core/compact.ts';
-import { formatBudgetActual } from '../../core/budgets.ts';
+import { formatBudgetActual, formatBudgetValue } from '../../core/budgets.ts';
 import { renderAnalysisCsv } from '../../reporters/csv.ts';
 import { renderAnalysisHtml } from '../../reporters/html.ts';
 import { renderAnalysisAs } from '../../reporters/index.ts';
@@ -180,7 +180,10 @@ export function reportBudgets(
     }
 }
 
-/** Why a budget failed: its measured value, or why its folder has no totals. */
+/** Failing folders of a pattern named on stderr; the JSON report lists all of them. */
+const STDERR_FAILURES = 5;
+
+/** Why a budget failed: its measured value, why its folder has no totals, or which folders failed. */
 function budgetCause(
     ctx: Context,
     result: AnalysisResult,
@@ -193,6 +196,21 @@ function budgetCause(
     if (budget.unmatched === 'not-scanned') {
         const path = ctx.displayPath(joinRelative(result.root, budget.scope!));
         return `folder not scanned: excluded, ignored, or beyond --max-depth; dat explain ${path} says why`;
+    }
+    if (budget.matched === 0) return `no folder matches ${escapeControl(budget.pattern ?? '')}`;
+    const failures = budget.failures ?? [];
+    if (budget.matched !== undefined && failures.length > 0) {
+        const listed = failures
+            .slice(0, STDERR_FAILURES)
+            .map(
+                (f) =>
+                    `${escapeControl(f.path)} ${formatBudgetValue(budget, f.actual, display.units)}`
+            );
+        if (failures.length > STDERR_FAILURES) {
+            listed.push(`and ${failures.length - STDERR_FAILURES} more`);
+        }
+        const of = `${failures.length} of ${budget.matched} ${budget.matched === 1 ? 'folder' : 'folders'}`;
+        return `${of}: ${listed.join(', ')}`;
     }
     return `actual ${formatBudgetActual(budget, display.units)}`;
 }

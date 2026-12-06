@@ -1,4 +1,4 @@
-import { formatBudgetActual } from '../core/budgets.ts';
+import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { formatElapsed } from '../format/time.ts';
 import { formatCount, formatPercent, plural } from '../format/text.ts';
@@ -78,8 +78,20 @@ export function renderAnalysisHtml(result: AnalysisResult, options: HtmlOptions 
                 failed > 0 ? `${failed} failed` : 'all passed',
                 `<ul class="budgets">${result.budgets
                     .map((x) => {
-                        const actual = formatBudgetActual(x, units);
-                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">${x.unmatched ? '' : 'actual '}${e(actual)}</span></li>`;
+                        const words = describeBudget(x, units);
+                        const outcome = words ?? `actual ${formatBudgetActual(x, units)}`;
+                        const failures = x.failures ?? [];
+                        const listed = failures
+                            .slice(0, limit)
+                            .map(
+                                (f) =>
+                                    `<code>${e(f.path)}</code> ${e(formatBudgetValue(x, f.actual, units))}`
+                            );
+                        if (failures.length > limit) {
+                            listed.push(`and ${e(formatCount(failures.length - limit))} more`);
+                        }
+                        const detail = listed.length > 0 ? `: ${listed.join(', ')}` : '';
+                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">${e(outcome)}${detail}</span></li>`;
                     })
                     .join('')}</ul>`
             )

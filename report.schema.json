@@ -263,17 +263,34 @@
                 }
             }
         },
+        "budgetFailure": {
+            "type": "object",
+            "required": ["path", "actual"],
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Relative to the root, with / separators."
+                },
+                "actual": {
+                    "type": "number"
+                }
+            }
+        },
         "budgetResult": {
             "type": "object",
             "required": ["rule", "metric", "operator", "limit", "actual", "passed"],
             "properties": {
                 "rule": {
                     "type": "string",
-                    "description": "The rule as written, for example size<=500MB or dist:size<=2MB."
+                    "description": "The rule as written, for example size<=500MB, dist:size<=2MB, or packages/*/dist:size<=2MB."
                 },
                 "scope": {
                     "type": "string",
-                    "description": "Scoped rules only: the folder measured, relative to the root, with / separators."
+                    "description": "Folder rules only: the folder measured, relative to the root, with / separators."
+                },
+                "pattern": {
+                    "type": "string",
+                    "description": "Pattern rules only: the folder pattern, relative to the root. Each matching folder is judged on its own."
                 },
                 "metric": {
                     "enum": [
@@ -297,14 +314,28 @@
                     "type": "number"
                 },
                 "actual": {
-                    "type": "number"
+                    "type": "number",
+                    "description": "The measured value. For a pattern, the folder furthest past the limit, or the one closest to it when all pass; 0 when nothing was measured."
                 },
                 "passed": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "For a pattern: at least one folder matched and every match passed."
                 },
                 "unmatched": {
                     "enum": ["missing", "not-a-directory", "not-scanned"],
-                    "description": "Scoped rules only, when the folder has no totals in this scan (actual is then 0 and the rule fails): nothing at the path, not a folder, or a folder the scan did not enter."
+                    "description": "Folder rules only, when the folder has no totals in this scan (actual is then 0 and the rule fails): nothing at the path, not a folder, or a folder the scan did not enter."
+                },
+                "matched": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Pattern rules only: how many scanned folders matched. 0 fails the rule."
+                },
+                "failures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/budgetFailure"
+                    },
+                    "description": "Pattern rules only: every matching folder that failed, sorted by path. Never cut."
                 }
             }
         },

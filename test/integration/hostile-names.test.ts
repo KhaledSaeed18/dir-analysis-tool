@@ -140,11 +140,39 @@ describe.skipIf(isWindows)('file names with control characters', () => {
         expect(escapeControlInLines(md)).toBe(md);
         expect(md).toContain('folder not found');
 
-        // "[" is reserved for folder patterns; the rejection is escaped too.
+        // "[" starts a pattern class: an unclosed one is rejected, escaped too.
         const rejected = await cli([root, '--no-config', '-b', `dir${ESC}[2J:files<1`]);
         expect(rejected.code).toBe(1);
-        expect(rejected.stderr).toMatch(/patterns/);
+        expect(rejected.stderr).toMatch(/not a valid folder pattern/);
         expect(rejected.stderr).not.toContain(ESC);
+    });
+
+    it('are escaped in pattern failures, and stay exact in JSON', async () => {
+        const root = await hostileTree();
+        // "[[]" matches a literal "[", so a pattern can name the hostile folder.
+        const rule = `dir${ESC}[[]2J:files<1`;
+        const result = await cli([root, '--no-config', '-j', '-b', rule, '-b', '*:files<1']);
+        expect(result.code).toBe(2);
+        expect(escapeControlInLines(result.stderr)).toBe(result.stderr);
+        expect(result.stderr).toContain('dir\\x1b[2J 1');
+        const budgets = JSON.parse(result.stdout).budgets as Array<{
+            matched: number;
+            failures: Array<{ path: string }>;
+        }>;
+        expect(budgets[0]).toMatchObject({ matched: 1, failures: [{ path: FOLDER }] });
+        expect(budgets[1]!.failures.map((f) => f.path)).toContain(FOLDER);
+
+        const pretty = await cli([root, '--no-config', '--no-color', '-b', '*:files<1']);
+        expect(pretty.code).toBe(2);
+        expect(escapeControlInLines(pretty.stdout)).toBe(pretty.stdout);
+        expect(pretty.stdout).toContain('dir\\x1b[2J');
+        const md = renderAnalysisAs(
+            'markdown',
+            await analyze(root, { budgets: ['*:files<1'] }),
+            options
+        );
+        expect(escapeControlInLines(md)).toBe(md);
+        expect(md).toContain('dir\\x1b[2J');
     });
 
     it('are escaped when config warnings quote an untrusted config file', async () => {

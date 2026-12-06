@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateBudgets, parseBudget, requiredFeatures } from '../../src/core/budgets.ts';
+import {
+    describeBudget,
+    evaluateBudgets,
+    parseBudget,
+    requiredFeatures,
+} from '../../src/core/budgets.ts';
 import type { AnalysisResult } from '../../src/types.ts';
 
 describe('parseBudget', () => {
@@ -148,12 +153,11 @@ describe('parseBudget: scoped rules', () => {
         ['a/../../x:size<1', /inside the analyzed directory/],
         [':size<1', /folder before ":" is empty/],
         ['  :size<1', /folder before ":" is empty/],
-        ['a/*:size<1', /patterns/],
-        ['a?:size<1', /patterns/],
-        ['[ab]:size<1', /patterns/],
-        ['dist:largest<1MB', /largest can't be scoped/],
+        ['!dist/*:size<1', /cannot start with "!"/],
+        ['a/[bc:size<1', /not a valid folder pattern/],
         ['dist:duplicates=0', /duplicates can't be scoped/],
-        ['dist:errors=0', /errors can't be scoped/],
+        ['dist:wasted<1', /wasted can't be scoped/],
+        ['**/x:wasted<1', /wasted can't be scoped/],
         ['dist:speed<1', /Unknown budget metric/],
         ['dist:files<1.5', /whole number/],
         ['dist:nonsense', /Invalid budget/],
@@ -172,5 +176,73 @@ describe('evaluateBudgets: scoped rules', () => {
         expect(() => evaluateBudgets([parseBudget('dist:size<1')], result)).toThrow(
             /evaluated by analyze/
         );
+    });
+});
+
+describe('parseBudget: pattern rules', () => {
+    it('treats a folder with *, ? or [ as a pattern', () => {
+        expect(parseBudget('packages/*/dist:size<=2MB')).toEqual({
+            rule: 'packages/*/dist:size<=2MB',
+            pattern: 'packages/*/dist',
+            metric: 'size',
+            operator: '<=',
+            limit: 2_000_000,
+        });
+        expect(parseBudget('./packages/*/dist/:files<1').pattern).toBe('packages/*/dist');
+        expect(parseBudget('**/dist:size<1').pattern).toBe('**/dist');
+        expect(parseBudget('app?:size<1').pattern).toBe('app?');
+        expect(parseBudget('[[]x]:size<1').pattern).toBe('[[]x]');
+        expect(parseBudget('*:files<1').pattern).toBe('*');
+        expect(parseBudget('!dist:size<1')).toMatchObject({ scope: '!dist' });
+    });
+
+    it('accepts every metric but duplicates and wasted, for folders and patterns', () => {
+        for (const metric of ['largest', 'errors', 'large', 'empty', 'stale']) {
+            expect(parseBudget(`dist:${metric}<1`)).toMatchObject({ scope: 'dist', metric });
+            expect(parseBudget(`a/*:${metric}<1`)).toMatchObject({ pattern: 'a/*', metric });
+        }
+        expect(() => parseBudget('a/*:duplicates=0')).toThrow(/can't be scoped/);
+    });
+
+    it.skipIf(process.platform !== 'win32')('accepts \\ in patterns on Windows', () => {
+        expect(parseBudget('packages\\*\\dist:size<1').pattern).toBe('packages/*/dist');
+    });
+
+    it('refuses pattern rules in evaluateBudgets', () => {
+        const result = { summary: { bytes: 1 } } as unknown as AnalysisResult;
+        expect(() => evaluateBudgets([parseBudget('a/*:size<1')], result)).toThrow(
+            /evaluated by analyze/
+        );
+    });
+});
+
+describe('describeBudget', () => {
+    const base = { metric: 'size', operator: '<=', limit: 2_000_000, passed: false } as const;
+    it('says how a pattern fared, or why a folder has no value', () => {
+        expect(describeBudget({ ...base, rule: 'x', actual: 1 }, 'iec')).toBeNull();
+        expect(describeBudget({ ...base, rule: 'x', actual: 0, unmatched: 'missing' }, 'iec')).toBe(
+            'folder not found'
+        );
+        expect(
+            describeBudget({ ...base, rule: 'x', actual: 0, matched: 0, failures: [] }, 'iec')
+        ).toBe('no folder matches');
+        expect(
+            describeBudget(
+                {
+                    ...base,
+                    rule: 'x',
+                    actual: 3e6,
+                    matched: 1,
+                    failures: [{ path: 'a', actual: 3e6 }],
+                },
+                'iec'
+            )
+        ).toBe('1 of 1 folder failed');
+        expect(
+            describeBudget(
+                { ...base, rule: 'x', actual: 1_500_000, passed: true, matched: 12, failures: [] },
+                'iec'
+            )
+        ).toBe('12 folders passed; nearest the limit 1.5 MB');
     });
 });

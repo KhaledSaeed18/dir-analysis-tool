@@ -4,7 +4,7 @@
 
 - **Repository and directory size:** what takes the space, including `.git`, `node_modules`, and git-ignored build output.
 - **Duplicate assets:** byte-identical files, grouped, with the space they waste and which copy to keep.
-- **Size budgets:** whether a build output meets limits such as `size<=2MB` or `largest<=500kB`, per folder with `dist:size<=2MB`, and a ready-to-use CI step.
+- **Size budgets:** whether a build output meets limits such as `size<=2MB` or `largest<=500kB`, per folder with `dist:size<=2MB` or per package with `packages/*/dist:size<=2MB`, and a ready-to-use CI step.
 - **What was skipped:** which default, pattern, or `.gitignore` line left a path out, with `dat explain` (CLI 3.3 or later).
 - **Large trees:** bounded one-line JSON with `--compact` (CLI 3.4 or later; `compare --compact` 3.6 or later), so the agent reads totals and the top items instead of trimming huge output itself.
 

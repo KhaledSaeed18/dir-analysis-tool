@@ -171,7 +171,17 @@ const OPTION_SETS: Array<[string, AnalyzeOptions]> = [
         'folder budgets',
         {
             maxDepth: 2,
+            largeFiles: 100,
+            stale: '2016-01-01',
             budgets: [
+                'a/*:largest<1kB',
+                '**/b:files<100',
+                '*:empty>=0',
+                'a:stale>=0',
+                'a:large<5',
+                '*:errors=0',
+                'a:largest>=0',
+                'nope/*:size<1',
                 'a:files<=20',
                 'a/b:size<1kB',
                 'a/b:dirs=0',

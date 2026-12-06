@@ -48,11 +48,11 @@ describe('validateConfig', () => {
             newerThan: 'whenever',
             exclude: 'a',
             units: 'metric',
-            budgets: ['dist:largest<1MB'],
+            budgets: ['dist:duplicates=0'],
             minSize: [],
         });
         expect(result.errors).toHaveLength(9);
-        expect(result.errors.join('\n')).toMatch(/largest can't be scoped/);
+        expect(result.errors.join('\n')).toMatch(/duplicates can't be scoped/);
         expect(result.errors.join('\n')).toMatch(
             /"top" must be an integer of at least 0 \(got -1\)/
         );

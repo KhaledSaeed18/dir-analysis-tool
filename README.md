@@ -92,6 +92,7 @@ dat compare dist-old dist-new         # what changed between two builds
 dat explain -g                        # what a scan skips, and which rule skipped it
 dat . -b "size<=200MB" -b "duplicates=0"   # fail CI when a budget is exceeded
 dat . -b "dist:size<=2MB"                  # a budget for one folder
+dat . -b "packages/*/dist:size<=2MB"       # the same limit for every package
 dat . --html report.html              # a self-contained HTML report
 dat . --json | jq '.largestFiles[0]'  # machine-readable output
 dat . -d --compact                    # bounded one-line JSON for scripts and agents
@@ -171,19 +172,19 @@ A size tree (`dat src -t --tree-depth 2`):
 
 **Report options** turn reports on or off. Largest folders, largest files, and the type breakdown are always shown.
 
-| Option                        | Description                                                                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `-n, --top <n>`               | Length of the largest folders and files lists. Default `10`; `0` hides them.                                                       |
-| `-l, --large-files [size]`    | List files at least this large. Default `100MiB`.                                                                                  |
-| `-d, --duplicates`            | Find files with identical contents and the space they waste.                                                                       |
-| `--min-duplicate-size <size>` | Ignore smaller files when looking for duplicates.                                                                                  |
-| `--empty`                     | List empty files and empty folders.                                                                                                |
-| `--stale [when]`              | List files not modified since an age or date. Default `1y`.                                                                        |
-| `-x, --extensions`            | Show the breakdown by file extension.                                                                                              |
-| `--no-types`                  | Hide the breakdown by file type.                                                                                                   |
-| `-t, --tree`                  | Show a size tree.                                                                                                                  |
-| `--tree-depth <n>`            | Levels shown by `--tree`. Default `3`.                                                                                             |
-| `-b, --budget <rule>`         | Fail with exit code 2 unless the rule holds; `<folder>:<rule>` checks one folder. Repeatable. See [Budgets in CI](#budgets-in-ci). |
+| Option                        | Description                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-n, --top <n>`               | Length of the largest folders and files lists. Default `10`; `0` hides them.                                                                                                         |
+| `-l, --large-files [size]`    | List files at least this large. Default `100MiB`.                                                                                                                                    |
+| `-d, --duplicates`            | Find files with identical contents and the space they waste.                                                                                                                         |
+| `--min-duplicate-size <size>` | Ignore smaller files when looking for duplicates.                                                                                                                                    |
+| `--empty`                     | List empty files and empty folders.                                                                                                                                                  |
+| `--stale [when]`              | List files not modified since an age or date. Default `1y`.                                                                                                                          |
+| `-x, --extensions`            | Show the breakdown by file extension.                                                                                                                                                |
+| `--no-types`                  | Hide the breakdown by file type.                                                                                                                                                     |
+| `-t, --tree`                  | Show a size tree.                                                                                                                                                                    |
+| `--tree-depth <n>`            | Levels shown by `--tree`. Default `3`.                                                                                                                                               |
+| `-b, --budget <rule>`         | Fail with exit code 2 unless the rule holds; `<folder>:<rule>` checks one folder, `<pattern>:<rule>` each folder a pattern matches. Repeatable. See [Budgets in CI](#budgets-in-ci). |
 
 **Output options:**
 
@@ -367,8 +368,8 @@ dat . -b "packages/web/dist:size<=2MB" -b "packages/api/dist:size<=500kB" -b "pu
 { "budgets": ["size<=200MB", "packages/web/dist:size<=2MB", "public/images:disk<20MB"] }
 ```
 
-- **The folder** is a path relative to the analyzed directory, with `/` separators (`\` also works on Windows), matched exactly, letter case included. `./dist/` is the same as `dist`; `.` is the whole tree. Patterns such as `packages/*/dist` are not supported yet: one rule names one folder.
-- **Metrics:** `size`, `disk`, `files`, and `dirs`. The other metrics apply to the whole tree only.
+- **The folder** is a path relative to the analyzed directory, with `/` separators (`\` also works on Windows), matched exactly, letter case included. `./dist/` is the same as `dist`; `.` is the whole tree.
+- **Metrics:** every metric but `duplicates` and `wasted` (3.8 or later; 3.7 has `size`, `disk`, `files`, and `dirs`). `largest`, `errors`, `large`, `empty`, and `stale` count the folder's whole subtree, and `large` and `stale` use the `--large-files` and `--stale` settings, as whole-tree rules do.
 - **What counts** is what the scan counts: excludes, `.gitignore` with `-g`, size and date filters, and `--max-depth` apply as they do to the totals. Hard-linked data is counted once, in the folder of the link whose path sorts first; `--count-hardlinks` counts it in every folder.
 - **A folder that isn't found fails its rule**, whatever the operator, so a typo or a build step that didn't run fails the check instead of passing with 0 bytes. The report says why: the folder doesn't exist, the path is not a folder, or the scan didn't enter it (excluded, ignored, beyond `--max-depth`, or behind a symlink without `-L`; `dat explain <path>` says which).
 - **Rules are independent.** `dist` and `dist/assets` can each have a limit; a file in `dist/assets` counts toward both.
@@ -384,6 +385,40 @@ In JSON, a folder rule's result also has `scope`, the folder it measured, and, w
   "limit": 2000000,
   "actual": 2310455,
   "passed": false
+}
+```
+
+### Pattern budgets
+
+With `*`, `?`, or `[` in the folder part, a rule checks every folder the pattern matches, each on its own (3.8 or later):
+
+```bash
+dat . -b "packages/*/dist:size<=2MB"      # every package's dist, not all of them together
+dat . -b "**/__snapshots__:size<1MB"      # every snapshot folder, at any depth
+dat . -b "apps/*/public:largest<500kB"
+```
+
+- **Syntax:** gitignore globs, anchored at the analyzed directory and case-sensitive. `*` and `?` match within one folder name, `[a-c]` one character from a set, and `**` any number of folders (`**/dist` is every `dist`; `packages/**/dist` includes `packages/dist`). For a literal `*`, `?`, or `[` in a name, write `[*]`, `[?]`, or `[[]`. A pattern can't start with `!`.
+- **Matches** are the folders the scan entered, below the root: an excluded, ignored, or too-deep folder never matches.
+- **The rule passes** when at least one folder matches and every match passes. **A pattern that matches no folder fails**, so a renamed or unbuilt package fails the check.
+- **Output** names the folders that failed: `2 of 12 folders failed`, then each folder and its value. JSON lists every one; the terminal report lists up to `--top`, and the stderr message the first five.
+
+In JSON, a pattern rule's result has `pattern`, `matched` (how many folders matched), and `failures` (each failing folder's `path` and `actual`, sorted by path). `actual` is the value of the folder furthest past the limit, or of the one closest to it when all pass:
+
+```json
+{
+  "rule": "packages/*/dist:size<=2MB",
+  "pattern": "packages/*/dist",
+  "metric": "size",
+  "operator": "<=",
+  "limit": 2000000,
+  "actual": 2310455,
+  "passed": false,
+  "matched": 12,
+  "failures": [
+    { "path": "packages/api/dist", "actual": 2050000 },
+    { "path": "packages/web/dist", "actual": 2310455 }
+  ]
 }
 ```
 
@@ -551,7 +586,7 @@ await writeFile('report.md', renderAnalysisMarkdown(result));
 | `renderAnalysis`, `renderAnalysisMarkdown`, `renderAnalysisCsv`, `renderAnalysisHtml` | Render a result in any format. `renderComparison*` does the same for comparisons.                                                                                                                                                      |
 | `formatBytes`, `parseSize`, `parseDuration`, `parsePointInTime`                       | Unit helpers.                                                                                                                                                                                                                          |
 | `loadConfig`, `validateConfig`, `buildJsonSchema`                                     | Config helpers.                                                                                                                                                                                                                        |
-| `parseBudget`, `evaluateBudgets`                                                      | Budget helpers. `parseBudget` reads folder rules too (`scope`); `evaluateBudgets` checks whole-tree rules against a result, and `analyze` checks folder rules, which need the scan's folder totals.                                    |
+| `parseBudget`, `evaluateBudgets`                                                      | Budget helpers. `parseBudget` reads folder and pattern rules too (`scope`, `pattern`); `evaluateBudgets` checks whole-tree rules against a result, and `analyze` checks folder and pattern rules, which need the scan's folder totals. |
 | `DatError`, `AbortError`                                                              | Expected failures, and cancellation through `signal`.                                                                                                                                                                                  |
 
 Sizes and times accept the same strings as the CLI (`minSize: '10MB'`, `modifiedAfter: '30d'`), as well as numbers and `Date`s.

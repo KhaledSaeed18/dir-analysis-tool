@@ -2,13 +2,15 @@ import { lstat, stat } from 'node:fs/promises';
 import { formatBytes, parseSize, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import type {
     AnalysisResult,
+    BudgetFailure,
     BudgetMetric,
     BudgetOperator,
     BudgetResult,
     BudgetUnmatched,
 } from '../types.ts';
 import { errorCode } from '../errors.ts';
-import { joinRelative } from './paths.ts';
+import { LinearGlob, parseRule } from './gitignore.ts';
+import { comparePaths, joinRelative } from './paths.ts';
 import { relativePathOf, type DirNode } from './scanner.ts';
 
 /** A feature a metric depends on; requesting the metric turns the feature on. */
@@ -76,6 +78,8 @@ export interface Budget {
     rule: string;
     /** The folder a scoped rule such as `dist:size<=2MB` measures, root-relative with `/`. */
     scope?: string;
+    /** The folder pattern of a rule such as `apps/web-*:size<=2MB`; each match is judged. */
+    pattern?: string;
     metric: BudgetMetric;
     operator: BudgetOperator;
     limit: number;
@@ -99,16 +103,34 @@ const RULE_PATTERN = /^\s*([a-z]+)\s*(<=|>=|!=|==|<|>|=)\s*(\S.*?)\s*$/i;
 /** `<folder>:<rule>`; the greedy folder part ends at the last `:` that a rule follows. */
 const SCOPED_PATTERN = /^(.*):(\s*[a-z]+\s*(?:<=|>=|!=|==|<|>|=).*)$/is;
 
-/** Metrics a scoped rule can measure: the ones every scanned folder already totals. */
-export const SCOPED_METRICS: readonly BudgetMetric[] = ['size', 'disk', 'files', 'dirs'];
+/** Metrics a folder or pattern rule can measure. */
+export const SCOPED_METRICS: readonly BudgetMetric[] = [
+    'size',
+    'disk',
+    'files',
+    'dirs',
+    'largest',
+    'errors',
+    'large',
+    'empty',
+    'stale',
+];
+
+/** Scoped metrics that need per-folder values beyond a folder's totals. */
+export type FolderMetric = 'largest' | 'errors' | 'large' | 'empty' | 'stale';
 
 const IS_WINDOWS = process.platform === 'win32';
+const GLOB_CHARACTERS = /[*?[]/;
+
+/** What a scoped rule measures: one folder, a folder pattern, or (null) the whole tree. */
+type Target = { scope: string } | { pattern: string } | null;
 
 /**
- * Normalizes the folder of a scoped rule to a root-relative path with `/`
- * separators; `''` is the root itself.
+ * Normalizes the folder part of a scoped rule: a root-relative path with `/`
+ * separators. With `*`, `?`, or `[` it is a pattern, checked here so a bad one
+ * fails before the scan.
  */
-function normalizeScope(raw: string, rule: string): string {
+function parseTarget(raw: string, rule: string): Target {
     const folder = raw.trim();
     const fail = (reason: string): never => {
         throw new RangeError(`Invalid budget "${rule}": ${reason}`);
@@ -118,33 +140,41 @@ function normalizeScope(raw: string, rule: string): string {
     if (slashed.startsWith('/') || (IS_WINDOWS && /^[a-z]:/i.test(slashed))) {
         fail('the folder must be relative to the analyzed directory.');
     }
-    if (/[*?[]/.test(slashed)) {
-        fail('folder patterns (*, ?, [) are not supported; name one folder.');
-    }
     const parts = slashed.split('/').filter((part) => part !== '' && part !== '.');
     if (parts.includes('..')) fail('the folder must be inside the analyzed directory.');
-    return parts.join('/');
+    const path = parts.join('/');
+    if (path === '') return null;
+    if (!GLOB_CHARACTERS.test(path)) return { scope: path };
+    if (path.startsWith('!')) fail('folder patterns cannot start with "!".');
+    if (compilePattern(path) === null) fail(`"${path}" is not a valid folder pattern.`);
+    return { pattern: path };
+}
+
+/** A pattern as a glob anchored at the root; null when it is malformed. */
+function compilePattern(pattern: string): LinearGlob | null {
+    // Outside Windows a backslash is part of a name, never an escape.
+    const rule = parseRule(`/${IS_WINDOWS ? pattern : pattern.replaceAll('\\', '\\\\')}`);
+    return rule ? new LinearGlob(rule, false) : null;
 }
 
 /**
  * Parses a rule such as `size<=500MB`, `duplicates=0`, or `files < 10000`,
- * optionally scoped to one folder: `dist:size<=2MB`.
+ * optionally for one folder (`dist:size<=2MB`) or for every folder a pattern
+ * matches (`apps/web-*:size<=2MB`).
  */
 export function parseBudget(rule: string): Budget {
     const scoped = SCOPED_PATTERN.exec(rule);
     if (scoped) {
-        const scope = normalizeScope(scoped[1]!, rule.trim());
-        const budget = parseBudget(scoped[2]!);
-        if (scope !== '' && !SCOPED_METRICS.includes(budget.metric)) {
+        const trimmed = rule.trim();
+        const target = parseTarget(scoped[1]!, trimmed);
+        const { metric, operator, limit } = parseBudget(scoped[2]!);
+        if (target === null) return { rule: trimmed, metric, operator, limit };
+        if (!SCOPED_METRICS.includes(metric)) {
             throw new RangeError(
-                `Budget "${rule.trim()}": ${budget.metric} can't be scoped to a folder; scoped rules support ${SCOPED_METRICS.join(', ')}.`
+                `Budget "${trimmed}": ${metric} can't be scoped to a folder; scoped rules support ${SCOPED_METRICS.join(', ')}.`
             );
         }
-        const { metric, operator, limit } = budget;
-        const trimmed = rule.trim();
-        return scope === ''
-            ? { rule: trimmed, metric, operator, limit }
-            : { rule: trimmed, scope, metric, operator, limit };
+        return { rule: trimmed, ...target, metric, operator, limit };
     }
     const match = RULE_PATTERN.exec(rule);
     if (!match) {
@@ -186,15 +216,15 @@ export function requiredFeatures(budgets: readonly Budget[]): Set<BudgetFeature>
 }
 
 /**
- * Evaluates whole-tree budgets against a result. A scoped rule needs the
- * folder totals of the scan, so `analyze()` evaluates those; passing one here throws.
+ * Evaluates whole-tree budgets against a result. A folder or pattern rule needs
+ * the folder totals of the scan, so `analyze()` evaluates those; passing one here throws.
  */
 export function evaluateBudgets(
     budgets: readonly Budget[],
     result: AnalysisResult
 ): BudgetResult[] {
     return budgets.map((budget) => {
-        if (budget.scope !== undefined) {
+        if (budget.scope !== undefined || budget.pattern !== undefined) {
             throw new RangeError(
                 `Budget "${budget.rule}" is scoped to a folder; scoped budgets are evaluated by analyze().`
             );
@@ -210,12 +240,18 @@ export interface BudgetTree {
     readonly root: string;
     readonly dirs: readonly DirNode[];
     readonly followSymlinks: boolean;
+    /**
+     * Each folder's own value of a metric (its files only, not its subfolders'),
+     * indexed like `dirs`. Called only when a scoped rule uses the metric.
+     */
+    own(metric: FolderMetric): ArrayLike<number>;
 }
 
 /**
- * Evaluates every budget, whole-tree and scoped. Scoped rules read the totals
- * each scanned folder already has, so no folder is scanned again. A folder the
- * scan has no totals for fails its rule, with the reason in `unmatched`.
+ * Evaluates every budget: whole-tree, folder, and pattern rules. Scoped rules
+ * read totals the scan already has, so no folder is scanned again. A folder
+ * the scan has no totals for fails its rule, with the reason in `unmatched`;
+ * a pattern fails when no folder matches it, or when any match fails.
  */
 export async function evaluateAllBudgets(
     budgets: readonly Budget[],
@@ -223,51 +259,191 @@ export async function evaluateAllBudgets(
     tree: BudgetTree
 ): Promise<BudgetResult[]> {
     const scopes = new Set<string>();
-    for (const budget of budgets) if (budget.scope !== undefined) scopes.add(budget.scope);
-    if (scopes.size === 0) return evaluateBudgets(budgets, result);
+    const patterns = new Set<string>();
+    for (const budget of budgets) {
+        if (budget.scope !== undefined) scopes.add(budget.scope);
+        if (budget.pattern !== undefined) patterns.add(budget.pattern);
+    }
+    if (scopes.size === 0 && patterns.size === 0) return evaluateBudgets(budgets, result);
 
+    const values = new FolderValues(tree);
     const found = findFolders(tree.dirs, scopes);
-    const needsDirs = budgets.some((b) => b.scope !== undefined && b.metric === 'dirs');
-    const folderCounts = needsDirs ? countFolders(tree.dirs) : null;
+    const matches = matchPatterns(tree.dirs, patterns);
     const unmatched = new Map<string, BudgetUnmatched>();
     for (const scope of scopes) {
         if (!found.has(scope)) unmatched.set(scope, await whyUnmatched(tree, scope));
     }
 
-    return budgets.map((budget) => {
+    return budgets.map((budget): BudgetResult => {
+        const { metric, operator, limit } = budget;
+        if (budget.pattern !== undefined) {
+            const matched = matches.get(budget.pattern)!;
+            const failures: BudgetFailure[] = [];
+            // The failure furthest past the limit; with none, the match closest to it.
+            let worstFailure: number | null = null;
+            let worstDistance = -Infinity;
+            let closest: number | null = null;
+            let closestDistance = -Infinity;
+            for (const { index, path } of matched) {
+                const actual = values.read(metric, index);
+                const distance = distanceFromLimit(actual, operator, limit);
+                if (!compare(actual, operator, limit)) {
+                    failures.push({ path, actual });
+                    if (distance > worstDistance) {
+                        worstDistance = distance;
+                        worstFailure = actual;
+                    }
+                } else if (distance > closestDistance) {
+                    closestDistance = distance;
+                    closest = actual;
+                }
+            }
+            const worst = worstFailure ?? closest;
+            return {
+                ...budget,
+                actual: worst ?? 0,
+                passed: matched.length > 0 && failures.length === 0,
+                matched: matched.length,
+                failures,
+            };
+        }
         if (budget.scope === undefined) {
-            const actual = BUDGET_METRICS[budget.metric].read(result);
-            return { ...budget, actual, passed: compare(actual, budget.operator, budget.limit) };
+            const actual = BUDGET_METRICS[metric].read(result);
+            return { ...budget, actual, passed: compare(actual, operator, limit) };
         }
         const index = found.get(budget.scope);
         if (index === undefined) {
             return { ...budget, actual: 0, passed: false, unmatched: unmatched.get(budget.scope)! };
         }
-        const node = tree.dirs[index]!;
-        const actual =
-            budget.metric === 'size'
-                ? node.bytes
-                : budget.metric === 'disk'
-                  ? node.diskBytes
-                  : budget.metric === 'files'
-                    ? node.files
-                    : folderCounts![index]!;
-        return { ...budget, actual, passed: compare(actual, budget.operator, budget.limit) };
+        const actual = values.read(metric, index);
+        return { ...budget, actual, passed: compare(actual, operator, limit) };
     });
+}
+
+/**
+ * How far past the limit a value is: larger is further past (or, for a passing
+ * value, closer to) the limit. Ties keep the first folder by path; for `=` and
+ * `!=` every passing value ties, and so does every `!=` failure.
+ */
+function distanceFromLimit(actual: number, operator: BudgetOperator, limit: number): number {
+    switch (operator) {
+        case '<':
+        case '<=':
+            return actual - limit;
+        case '>':
+        case '>=':
+            return limit - actual;
+        case '=':
+            return Math.abs(actual - limit);
+        case '!=':
+            return 0;
+    }
+}
+
+/** Subtree values of each folder, computed once per metric and only when a rule needs them. */
+class FolderValues {
+    readonly #tree: BudgetTree;
+    readonly #cache = new Map<'dirs' | FolderMetric, ArrayLike<number>>();
+
+    constructor(tree: BudgetTree) {
+        this.#tree = tree;
+    }
+
+    read(metric: BudgetMetric, index: number): number {
+        const node = this.#tree.dirs[index]!;
+        switch (metric) {
+            case 'size':
+                return node.bytes;
+            case 'disk':
+                return node.diskBytes;
+            case 'files':
+                return node.files;
+            case 'dirs':
+            case 'largest':
+            case 'errors':
+            case 'large':
+            case 'empty':
+            case 'stale':
+                return this.#subtree(metric)[index]!;
+            case 'duplicates':
+            case 'wasted':
+                // parseBudget rejects these with a scope.
+                throw new RangeError(`${metric} can't be scoped to a folder.`);
+        }
+    }
+
+    #subtree(metric: 'dirs' | FolderMetric): ArrayLike<number> {
+        let values = this.#cache.get(metric);
+        if (!values) {
+            const dirs = this.#tree.dirs;
+            values =
+                metric === 'dirs'
+                    ? countFolders(dirs)
+                    : rollUpValues(dirs, this.#tree.own(metric), metric === 'largest');
+            this.#cache.set(metric, values);
+        }
+        return values;
+    }
+}
+
+/** Adds (or, with `max`, takes the largest of) each folder's own value into its parents. */
+function rollUpValues(
+    dirs: readonly DirNode[],
+    own: ArrayLike<number>,
+    max: boolean
+): Float64Array {
+    const values = Float64Array.from({ length: dirs.length }, (_, i) => own[i] ?? 0);
+    for (let i = dirs.length - 1; i > 0; i--) {
+        const parent = dirs[i]!.parent;
+        if (parent < 0) continue;
+        values[parent] = max ? Math.max(values[parent]!, values[i]!) : values[parent]! + values[i]!;
+    }
+    return values;
 }
 
 /** Index of each scanned folder whose root-relative path is one of `scopes`. */
 function findFolders(dirs: readonly DirNode[], scopes: ReadonlySet<string>): Map<string, number> {
+    const found = new Map<string, number>();
+    if (scopes.size === 0) return found;
     // Only folders named like a scope's last segment can match; build paths for those alone.
     const lastSegments = new Set<string>();
     for (const scope of scopes) lastSegments.add(scope.slice(scope.lastIndexOf('/') + 1));
-    const found = new Map<string, number>();
     for (let i = 1; i < dirs.length && found.size < scopes.size; i++) {
         if (!lastSegments.has(dirs[i]!.name)) continue;
         const path = relativePathOf(dirs, i);
         if (scopes.has(path) && !found.has(path)) found.set(path, i);
     }
     return found;
+}
+
+interface Match {
+    index: number;
+    path: string;
+}
+
+/** The scanned folders below the root that each pattern matches, sorted by path. */
+function matchPatterns(
+    dirs: readonly DirNode[],
+    patterns: ReadonlySet<string>
+): Map<string, Match[]> {
+    const matches = new Map<string, Match[]>();
+    if (patterns.size === 0) return matches;
+    const globs = [...patterns].map((pattern) => {
+        const list: Match[] = [];
+        matches.set(pattern, list);
+        return { glob: compilePattern(pattern)!, list };
+    });
+    for (let i = 1; i < dirs.length; i++) {
+        const name = dirs[i]!.name;
+        let path: string | undefined;
+        for (const { glob, list } of globs) {
+            const text = glob.nameOnly ? name : (path ??= relativePathOf(dirs, i));
+            if (glob.required !== '' && !text.includes(glob.required)) continue;
+            if (glob.matches(text)) list.push({ index: i, path: path ?? relativePathOf(dirs, i) });
+        }
+    }
+    for (const list of matches.values()) list.sort((a, b) => comparePaths(a.path, b.path));
+    return matches;
 }
 
 /** Number of folders below each folder; parents always come before their subfolders. */
@@ -325,8 +501,27 @@ function compare(actual: number, operator: BudgetOperator, limit: number): boole
  */
 export function formatBudgetActual(budget: BudgetResult, units: ByteUnits): string {
     if (budget.unmatched) return UNMATCHED_TEXT[budget.unmatched];
-    if (BUDGET_METRICS[budget.metric].kind === 'count') {
-        return budget.actual.toLocaleString('en-US');
-    }
-    return formatBytes(budget.actual, unitsOf(budget.limit, units));
+    return formatBudgetValue(budget, budget.actual, units);
+}
+
+/** Formats one value of a budget's metric, in the unit system of the rule's own limit. */
+export function formatBudgetValue(budget: BudgetResult, value: number, units: ByteUnits): string {
+    if (BUDGET_METRICS[budget.metric].kind === 'count') return value.toLocaleString('en-US');
+    return formatBytes(value, unitsOf(budget.limit, units));
+}
+
+/**
+ * How a budget's outcome reads when it isn't a single measured value: why a
+ * folder has none, or how a pattern's folders fared. `null` for a plain value.
+ */
+export function describeBudget(budget: BudgetResult, units: ByteUnits): string | null {
+    if (budget.unmatched) return UNMATCHED_TEXT[budget.unmatched];
+    if (budget.matched === undefined) return null;
+    const failed = budget.failures?.length ?? 0;
+    const folders = (n: number): string =>
+        `${n.toLocaleString('en-US')} ${n === 1 ? 'folder' : 'folders'}`;
+    if (budget.matched === 0) return 'no folder matches';
+    if (failed > 0) return `${failed.toLocaleString('en-US')} of ${folders(budget.matched)} failed`;
+    const nearest = formatBudgetValue(budget, budget.actual, units);
+    return `${folders(budget.matched)} passed; nearest the limit ${nearest}`;
 }

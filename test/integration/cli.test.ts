@@ -212,10 +212,49 @@ describe('dat (analyze)', () => {
         expect(pretty.stderr).toBe('');
     });
 
+    it('checks pattern budgets, and names the folders that failed', async () => {
+        const files: Record<string, Buffer | string> = {};
+        for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+            files[`packages/${name}/dist/x.js`] = bytes(name === 'a' ? 100 : 4096);
+        }
+        files['.dir-analyzer.json'] = JSON.stringify({ budgets: ['packages/*/dist:files=1'] });
+        const root = await fixture(files);
+        const pass = await cli([root, '-b', 'packages/*/dist:size<=4KiB', '--json']);
+        expect(pass.code).toBe(0);
+        expect(json<AnalysisResult>(pass).budgets?.map((b) => b.matched)).toEqual([7, 7]);
+
+        const fail = await cli([
+            root,
+            '-b',
+            'packages/*/dist:size<1k',
+            '-b',
+            'apps/*:size<1',
+            '-b',
+            'packages/a/dist:largest<1k',
+            '--json',
+        ]);
+        expect(fail.code).toBe(2);
+        expect(fail.stderr).toContain(
+            'budget failed packages/*/dist:size<1k (6 of 7 folders: packages/b/dist 4 KiB, packages/c/dist 4 KiB, packages/d/dist 4 KiB, packages/e/dist 4 KiB, packages/f/dist 4 KiB, and 1 more)'
+        );
+        expect(fail.stderr).toContain('budget failed apps/*:size<1 (no folder matches apps/*)');
+        expect(fail.stderr).not.toContain('largest');
+        const budgets = json<AnalysisResult>(fail).budgets!;
+        expect(budgets[1]).toMatchObject({ pattern: 'packages/*/dist', matched: 7 });
+        expect(budgets[1]!.failures).toHaveLength(6);
+
+        const pretty = await cli([root, '-b', 'packages/*/dist:size<1k', '-n', '2', '--no-color']);
+        expect(pretty.code).toBe(2);
+        expect(pretty.stdout).toMatch(/packages\/\*\/dist:size<1k\s+6 of 7 folders failed/);
+        expect(pretty.stdout).toMatch(/packages\/b\/dist\s+actual 4 KiB/);
+        expect(pretty.stdout).toContain('… 4 more');
+        expect(pretty.stdout).not.toContain('packages/d/dist');
+    });
+
     it.each([
         ['/abs:size<1', /must be relative/],
-        ['a/*:size<1', /patterns/],
-        ['dist:largest<1MB', /can't be scoped/],
+        ['a/[b:size<1', /not a valid folder pattern/],
+        ['dist:duplicates=0', /can't be scoped/],
     ])('rejects the folder budget %s with exit code 1', async (rule, message) => {
         const root = await fixture({ a: 'x' });
         const result = await cli([root, '-b', rule]);
