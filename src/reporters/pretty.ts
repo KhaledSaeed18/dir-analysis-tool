@@ -9,6 +9,7 @@ import {
     formatCount,
     formatPercent,
     padEndVisible,
+    visibleWidth,
     padStartVisible,
     plural,
 } from '../format/text.ts';
@@ -222,6 +223,11 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
     if (result.budgets && result.budgets.length > 0) {
         const failed = result.budgets.filter((b) => !b.passed).length;
         r.heading('Budgets', failed > 0 ? s.red(`${failed} failed`) : s.green('all passed'));
+        // Rules line up in one column, as wide as the longest (within 24–48).
+        const width = Math.min(
+            48,
+            Math.max(24, ...result.budgets.map((b) => visibleWidth(escapeControl(b.rule))))
+        );
         for (const budget of result.budgets) {
             const mark = budget.passed ? s.green('✔') : s.red('✘');
             const words = describeBudget(budget, r.units);
@@ -232,7 +238,7 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
                     : budget.passed
                       ? words
                       : s.red(words);
-            r.line(`   ${mark} ${padEndVisible(escapeControl(budget.rule), 24)} ${outcome}`);
+            r.line(`   ${mark} ${padEndVisible(escapeControl(budget.rule), width)} ${outcome}`);
             const failures = budget.failures ?? [];
             const shown = failures.slice(0, r.limit);
             for (const failure of shown) {
