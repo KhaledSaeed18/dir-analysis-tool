@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.10.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.9.0...v3.10.0) (2026-12-06)
+
+### Features
+
+* **budgets:** measure a folder rule on a followed link, with measuredAt ([ef5e194](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/ef5e194eb8d38574f85d20830ca2f7ddc643a04a))
+
+### Bug Fixes
+
+* **budgets:** suggest a folder's spelling on every OS, and why it wasn't scanned ([e0356fb](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/e0356fb5e87f9715e42f4e5980acc59d50b2fa85))
+
 ## [3.9.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.8.0...v3.9.0) (2026-12-06)
 
 ### Features
