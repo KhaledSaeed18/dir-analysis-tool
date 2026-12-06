@@ -1,5 +1,7 @@
 # Changelog
 
+## [3.10.1](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.10.0...v3.10.1) (2026-12-06)
+
 ## [3.10.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.9.0...v3.10.0) (2026-12-06)
 
 ### Features
