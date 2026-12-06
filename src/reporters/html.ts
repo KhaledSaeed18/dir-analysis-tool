@@ -1,4 +1,9 @@
-import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
+import {
+    countedAs,
+    describeBudget,
+    formatBudgetActual,
+    formatBudgetValue,
+} from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { formatElapsed } from '../format/time.ts';
 import { formatCount, formatPercent, plural } from '../format/text.ts';
@@ -79,8 +84,11 @@ export function renderAnalysisHtml(result: AnalysisResult, options: HtmlOptions 
                 `<ul class="budgets">${result.budgets
                     .map((x) => {
                         // Quoted names arrive escaped; the rest is the tool's own wording.
-                        const words = describeBudget(x, units, (t) => `<code>${e(t)}</code>`);
-                        const outcome = words ?? `actual ${e(formatBudgetActual(x, units))}`;
+                        const code = (t: string): string => `<code>${e(t)}</code>`;
+                        const words = describeBudget(x, units, code);
+                        const outcome =
+                            words ??
+                            `actual ${e(formatBudgetActual(x, units))}${countedAs(x, code)}`;
                         const failures = x.failures ?? [];
                         const listed = failures
                             .slice(0, limit)

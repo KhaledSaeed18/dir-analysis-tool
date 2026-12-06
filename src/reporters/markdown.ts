@@ -1,4 +1,9 @@
-import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
+import {
+    countedAs,
+    describeBudget,
+    formatBudgetActual,
+    formatBudgetValue,
+} from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { escapeControl, formatCount, formatPercent, plural } from '../format/text.ts';
 import {
@@ -52,7 +57,7 @@ export function renderAnalysisMarkdown(
     const out: string[] = [];
     const budgetOutcome = (x: BudgetResult): string => {
         const words = describeBudget(x, units, mdCode);
-        if (words === null) return formatBudgetActual(x, units);
+        if (words === null) return formatBudgetActual(x, units) + countedAs(x, mdCode);
         const failures = x.failures ?? [];
         if (failures.length === 0) return words;
         const listed = failures

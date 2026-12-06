@@ -223,6 +223,7 @@ export async function analyze(path: string, options: AnalyzeOptions = {}): Promi
                         ? perFolder(scanner.errorsByDir, scanner.dirs.length)
                         : collector.ownValues(metric, scanner.dirs.length),
                 explain: (scope) => skipReason(scanOptions.root, scope, options),
+                entered: (target) => scanner.enteredFolder(target),
             });
         }
         result.durationMs = Math.round(performance.now() - started);

@@ -323,3 +323,92 @@ describe.skipIf(isWindows)('hostile names in the reasons', () => {
         expect(json<AnalysisResult>(run).budgets![0]!.skippedBy!.rule).toBe(`${evil}/`);
     });
 });
+
+// Windows needs privileges for symbolic links.
+describe.skipIf(isWindows)('folder rules on followed links (3.10)', () => {
+    it('measure the folder the scan entered under its real path', async () => {
+        const root = await fixture({
+            'real/a.txt': 'x',
+            'real/sub/b.txt': 'x',
+            link: { symlink: 'real' },
+        });
+        const result = await analyze(root, {
+            followSymlinks: true,
+            budgets: ['link:files<5', 'link:files<1', 'link/sub:files=1', 'real:files<5'],
+        });
+        assertValidReport(JSON.parse(JSON.stringify(result)));
+        expect(
+            result.budgets!.map((b) => [b.scope, b.actual, b.passed, b.measuredAt, b.unmatched])
+        ).toEqual([
+            ['link', 2, true, 'real', undefined],
+            ['link', 2, false, 'real', undefined],
+            ['link/sub', 1, true, 'real/sub', undefined],
+            ['real', 2, true, undefined, undefined],
+        ]);
+        expect(renderAnalysisAs('pretty', result, render)).toContain('actual 2 (counted as real)');
+        expect(renderAnalysisAs('markdown', result, render)).toContain('2 (counted as `real`)');
+        expect(renderAnalysisAs('html', result, render)).toContain(
+            'actual 2 (counted as <code>real</code>)'
+        );
+        const run = await cli([root, '--no-config', '-j', '-L', '-b', 'link:files<1']);
+        expect(run.code).toBe(2);
+        expect(run.stderr).toContain('budget failed link:files<1 (actual 2, counted as real)');
+    });
+
+    it('measure a later link under the link that sorts first', async () => {
+        const root = await fixture({
+            'real/a.txt': 'x',
+            a: { symlink: 'real' },
+            b: { symlink: 'real' },
+        });
+        const result = await analyze(root, {
+            followSymlinks: true,
+            exclude: ['real/'],
+            budgets: ['a:files=1', 'b:files=1'],
+        });
+        expect(result.budgets!.map((b) => [b.scope, b.passed, b.measuredAt])).toEqual([
+            ['a', true, undefined],
+            ['b', true, 'a'],
+        ]);
+    });
+
+    it('still fail a link beyond --max-depth, and a link without -L', async () => {
+        const root = await fixture({ 'real/a.txt': 'x', 'x/link': { symlink: '../real' } });
+        // real/ excluded: the folder is reachable only through the too-deep link.
+        const deep = await analyze(root, {
+            followSymlinks: true,
+            exclude: ['real/'],
+            maxDepth: 1,
+            budgets: ['x/link:files<5'],
+        });
+        expect(deep.budgets![0]).toMatchObject({ unmatched: 'not-scanned' });
+        expect(deep.budgets![0]!.measuredAt).toBeUndefined();
+        expect(deep.budgets![0]!.skippedBy!.source).toBe('max-depth');
+        const plain = await analyze(root, { budgets: ['x/link:files<5'] });
+        expect(plain.budgets![0]).toMatchObject({ unmatched: 'not-a-directory' });
+        expect(plain.budgets![0]!.skippedBy!.source).toBe('symlink');
+    });
+
+    it('suggest the spelling of a link instead of measuring through it', async () => {
+        const root = await fixture({ 'real/a.txt': 'x', link: { symlink: 'real' } });
+        const result = await analyze(root, { followSymlinks: true, budgets: ['Link:files<5'] });
+        expect(result.budgets![0]).toMatchObject({ unmatched: 'missing', similar: 'link' });
+        expect(result.budgets![0]!.measuredAt).toBeUndefined();
+    });
+
+    it('escape a hostile measuredAt everywhere, and keep it exact in JSON', async () => {
+        const ESC = '\u001b';
+        const real = `re${ESC}]0;x\u0007al\u202e`;
+        const root = await fixture({ [`${real}/a.txt`]: 'x', link: { symlink: real } });
+        const result = await analyze(root, { followSymlinks: true, budgets: ['link:files<1'] });
+        expect(result.budgets![0]!.measuredAt).toBe(real);
+        for (const format of ['pretty', 'markdown'] as const) {
+            const text = renderAnalysisAs(format, result, render);
+            expect(escapeControlInLines(text)).toBe(text);
+        }
+        expect(renderAnalysisAs('html', result, render)).toContain('(counted as <code>re');
+        const run = await cli([root, '--no-config', '-j', '-L', '-b', 'link:files<1']);
+        expect(escapeControlInLines(run.stderr)).toBe(run.stderr);
+        expect(run.stderr).toContain('counted as re\\x1b]0;x\\x07al\\u202e');
+    });
+});

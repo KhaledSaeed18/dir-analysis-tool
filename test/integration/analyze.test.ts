@@ -536,7 +536,7 @@ describe('analyze: scoped budgets', () => {
     });
 
     it.skipIf(isWindows)(
-        'reports a symlinked folder as not scanned unless -L follows it',
+        'reports a symlinked folder as not a folder, and measures it with -L',
         async () => {
             const root = await fixture({
                 ...tree,
@@ -552,11 +552,13 @@ describe('analyze: scoped budgets', () => {
                 followSymlinks: true,
                 budgets: ['dist:files=3', 'link:files>=0', 'file:files=1'],
             });
-            // With -L, shared data counts once, under the path that sorts first ("dist").
-            expect(followed.budgets?.map((b) => [b.unmatched, b.passed])).toEqual([
-                [undefined, true],
-                ['not-scanned', false],
-                ['not-a-directory', false],
+            // With -L, the folder is entered once, as "dist"; the link's rule reads its totals (3.10).
+            expect(
+                followed.budgets?.map((b) => [b.unmatched, b.passed, b.actual, b.measuredAt])
+            ).toEqual([
+                [undefined, true, 3, undefined],
+                [undefined, true, 3, 'dist'],
+                ['not-a-directory', false, 0, undefined],
             ]);
         }
     );

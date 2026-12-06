@@ -227,7 +227,9 @@ function budgetCause(
         const of = `${failures.length} of ${budget.matched} ${budget.matched === 1 ? 'folder' : 'folders'}`;
         return `${of}: ${listed.join(', ')}`;
     }
-    return `actual ${formatBudgetActual(budget, display.units)}`;
+    const counted =
+        budget.measuredAt === undefined ? '' : `, counted as ${escapeControl(budget.measuredAt)}`;
+    return `actual ${formatBudgetActual(budget, display.units)}${counted}`;
 }
 
 /** Items printed per list: the --top value, or 10 when the top lists are turned off. */
