@@ -194,7 +194,7 @@ describe('dat (analyze)', () => {
         expect(fail.stderr).toContain('budget failed nope:files=0 (folder not found: nope)');
         expect(fail.stderr).toContain('budget failed top.txt:files=1 (not a folder: top.txt)');
         expect(fail.stderr).toContain(
-            'budget failed logs:size<1MB (folder not scanned: excluded, ignored, or beyond --max-depth; dat explain logs says why)'
+            'budget failed logs:size<1MB (folder not scanned: exclude pattern 1 logs/)'
         );
         const budgets = json<AnalysisResult>(fail).budgets!;
         expect(budgets.map((b) => [b.scope, b.unmatched, b.passed])).toEqual([
@@ -205,6 +205,10 @@ describe('dat (analyze)', () => {
             ['top.txt', 'not-a-directory', false],
             ['logs', 'not-scanned', false],
         ]);
+        expect(budgets[5]!.skippedBy).toMatchObject({ source: 'pattern', rule: 'logs/', index: 0 });
+        expect(
+            budgets.slice(0, 5).every((b) => b.skippedBy === undefined && b.similar === undefined)
+        ).toBe(true);
 
         const pretty = await cli([root, '-b', 'nope:size<1', '--no-color']);
         expect(pretty.code).toBe(2);

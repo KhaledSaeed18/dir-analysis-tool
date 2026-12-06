@@ -7,6 +7,7 @@
  */
 
 import type { ByteUnits } from './format/bytes.ts';
+import type { ExplainReason } from './core/explain.ts';
 
 export const CATEGORIES = [
     'code',
@@ -133,6 +134,17 @@ export interface BudgetResult {
     passed: boolean;
     /** Folder rules only, when the folder has no totals in this scan; the rule then fails. */
     unmatched?: BudgetUnmatched;
+    /**
+     * With `unmatched: "not-scanned"`: the rule that skipped the folder, as
+     * `dat explain <folder> --json` reports it with the same options. Also with
+     * `"not-a-directory"` for a symbolic link to a folder that the scan did not follow (no `-L`).
+     */
+    skippedBy?: ExplainReason;
+    /**
+     * With `unmatched: "missing"`: a scanned folder whose path differs only in
+     * letter case (folder rules match case-sensitively), for example `dist` for `Dist`.
+     */
+    similar?: string;
     /** Pattern rules only: how many scanned folders matched. 0 fails the rule. */
     matched?: number;
     /** Pattern rules only: every matching folder that failed, sorted by path. Never cut. */

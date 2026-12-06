@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
     describeBudget,
+    describeSkip,
     evaluateBudgets,
     parseBudget,
     requiredFeatures,
 } from '../../src/core/budgets.ts';
-import type { AnalysisResult } from '../../src/types.ts';
+import type { ExplainReason } from '../../src/core/explain.ts';
+import type { AnalysisResult, BudgetResult } from '../../src/types.ts';
 
 describe('parseBudget', () => {
     it('parses sizes, counts, and operators', () => {
@@ -244,5 +246,69 @@ describe('describeBudget', () => {
                 'iec'
             )
         ).toBe('12 folders passed; nearest the limit 1.5 MB');
+    });
+});
+
+describe('describeSkip', () => {
+    const base: ExplainReason = {
+        source: 'pattern',
+        at: 'logs',
+        ancestor: false,
+        file: null,
+        line: null,
+        rule: 'logs/',
+        index: 0,
+        limit: null,
+        actual: null,
+        code: null,
+    };
+    const q = (text: string): string => `[${text}]`;
+
+    it.each([
+        [{}, 'exclude pattern 1 [logs/]'],
+        [
+            { source: 'default', rule: 'node_modules' },
+            'default exclude [node_modules] (--all includes it)',
+        ],
+        [
+            { source: 'gitignore', file: '.gitignore', line: 3, rule: 'build/' },
+            '[.gitignore:3] [build/]',
+        ],
+        [
+            { source: 'info-exclude', file: '.git/info/exclude', line: 1 },
+            '[.git/info/exclude:1] [logs/]',
+        ],
+        [{ source: 'max-depth', rule: 'maxDepth', limit: 2, actual: 3 }, 'beyond --max-depth 2'],
+        [{ source: 'symlink', rule: null }, 'symbolic link not followed (-L follows it)'],
+        [
+            { source: 'symlink', rule: null, code: 'ELOOP' },
+            'symbolic link that leads nowhere (ELOOP)',
+        ],
+        [{ source: 'error', rule: null, code: 'EACCES' }, 'unreadable (EACCES)'],
+        [{ source: 'error', rule: null }, 'unreadable'],
+        [{ source: 'unknown', rule: null }, 'no single rule identified'],
+        [{ ancestor: true, at: 'a' }, 'exclude pattern 1 [logs/], at [a]'],
+    ] as Array<[Partial<ExplainReason>, string]>)('words %o', (change, text) => {
+        expect(describeSkip({ ...base, ...change }, q)).toBe(text);
+    });
+
+    it('describes an unmatched rule with its details', () => {
+        const rule: BudgetResult = {
+            rule: 'Dist:size<1',
+            scope: 'Dist',
+            metric: 'size',
+            operator: '<',
+            limit: 1,
+            actual: 0,
+            passed: false,
+            unmatched: 'missing',
+        };
+        expect(describeBudget(rule, 'iec')).toBe('folder not found');
+        expect(describeBudget({ ...rule, similar: 'dist' }, 'iec', q)).toBe(
+            'folder not found (did you mean [dist]?)'
+        );
+        expect(
+            describeBudget({ ...rule, unmatched: 'not-scanned', skippedBy: base }, 'iec', q)
+        ).toBe('folder not scanned: exclude pattern 1 [logs/]');
     });
 });

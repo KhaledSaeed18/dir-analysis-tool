@@ -13,7 +13,7 @@ import {
     type Features,
     type ScanTree,
 } from './analyze.ts';
-import { evaluateAllBudgets } from './budgets.ts';
+import { evaluateAllBudgets, skipReason } from './budgets.ts';
 import type { IgnoreChain } from './exclude.ts';
 import { resolveScan, type ResolvedScan } from './options.ts';
 import { comparePaths, joinRelative } from './paths.ts';
@@ -416,6 +416,7 @@ export class LiveAnalysis {
                     metric === 'errors'
                         ? perFolder(tree.errorsByDir, tree.dirs.length)
                         : collector.ownValues(metric, tree.dirs.length),
+                explain: (scope) => skipReason(this.#scan.options.root, scope, this.#options),
             });
         }
         result.durationMs = Math.round(performance.now() - started);

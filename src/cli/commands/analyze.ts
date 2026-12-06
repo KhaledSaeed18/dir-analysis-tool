@@ -1,7 +1,7 @@
 import type { Command } from '../command.ts';
 import { analyze, type AnalyzeOptions } from '../../core/analyze.ts';
 import { compactAnalysis } from '../../core/compact.ts';
-import { formatBudgetActual, formatBudgetValue } from '../../core/budgets.ts';
+import { describeSkip, formatBudgetActual, formatBudgetValue } from '../../core/budgets.ts';
 import { renderAnalysisCsv } from '../../reporters/csv.ts';
 import { renderAnalysisHtml } from '../../reporters/html.ts';
 import { renderAnalysisAs } from '../../reporters/index.ts';
@@ -191,11 +191,21 @@ function budgetCause(
     display: DisplaySettings
 ): string {
     const scope = budget.scope === undefined ? '' : escapeControl(budget.scope);
-    if (budget.unmatched === 'missing') return `folder not found: ${scope}`;
-    if (budget.unmatched === 'not-a-directory') return `not a folder: ${scope}`;
+    if (budget.unmatched === 'missing') {
+        const similar =
+            budget.similar === undefined ? '' : `; did you mean ${escapeControl(budget.similar)}?`;
+        return `folder not found: ${scope}${similar}`;
+    }
+    if (budget.unmatched === 'not-a-directory') {
+        const skip = budget.skippedBy ? `; ${describeSkip(budget.skippedBy, escapeControl)}` : '';
+        return `not a folder: ${scope}${skip}`;
+    }
     if (budget.unmatched === 'not-scanned') {
+        if (budget.skippedBy) {
+            return `folder not scanned: ${describeSkip(budget.skippedBy, escapeControl)}`;
+        }
         const path = ctx.displayPath(joinRelative(result.root, budget.scope!));
-        return `folder not scanned: excluded, ignored, or beyond --max-depth; dat explain ${path} says why`;
+        return `folder not scanned; dat explain ${path} with the same options says why`;
     }
     if (budget.matched === 0) return `no folder matches ${escapeControl(budget.pattern ?? '')}`;
     const failures = budget.failures ?? [];

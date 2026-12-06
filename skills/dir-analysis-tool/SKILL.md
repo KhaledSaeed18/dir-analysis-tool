@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node.js 22.12 or later and a shell. Runs dir-analysis-tool 3.2 or later (below 4) from npm (installed or through npx); network access is needed only if npx must download it.
 metadata:
   author: Khaled Saeed
-  version: '1.5.0'
+  version: '1.6.0'
   homepage: https://github.com/KhaledSaeed18/dir-analysis-tool
 ---
 
@@ -111,7 +111,7 @@ dat . -b "packages/web/dist:size<=2MB" --json            # one folder's limit, i
 dat . -b "packages/*/dist:size<=2MB" --json              # each matching folder judged on its own (3.8 or later)
 ```
 
-**Folder budgets (3.7 or later).** `<folder>:<rule>` measures one folder, given relative to the scanned directory with `/` (for example `public/images:files<300`). 3.7 scopes `size`, `disk`, `files`, and `dirs`; 3.8 adds `largest`, `errors`, `large`, `empty`, and `stale` (`duplicates` and `wasted` stay whole-tree). A folder the scan didn't find fails its rule even with `files=0`; its result has `unmatched`: `missing` (nothing there: check the spelling, letter case, and whether the build ran), `not-a-directory`, or `not-scanned` (excluded, ignored, beyond `--max-depth`, or behind a symlink; run `dat explain <path>` with the same options). Prefer one scan with several folder rules over one `dat` run per folder.
+**Folder budgets (3.7 or later).** `<folder>:<rule>` measures one folder, given relative to the scanned directory with `/` (for example `public/images:files<300`). 3.7 scopes `size`, `disk`, `files`, and `dirs`; 3.8 adds `largest`, `errors`, `large`, `empty`, and `stale` (`duplicates` and `wasted` stay whole-tree). A folder the scan didn't find fails its rule even with `files=0`; its result has `unmatched`: `missing` (nothing there: check the spelling, letter case, and whether the build ran), `not-a-directory`, or `not-scanned` (excluded, ignored, or beyond `--max-depth`). 3.9 or later says exactly why: `skippedBy` is the rule that skipped the folder (the `reason` object of `dat explain --json`: `source`, `rule`, `file`, `line`, `limit`), also set on `not-a-directory` for a symbolic link without `-L`, and `similar` on a `missing` folder is the scanned spelling when only the letter case differs (`Dist` for `dist`): quote these instead of guessing. Before 3.9, run `dat explain <path>` with the same options. Prefer one scan with several folder rules over one `dat` run per folder.
 
 **Pattern budgets (3.8 or later).** A folder part with `*`, `?`, or `[` is a gitignore glob anchored at the scanned directory (`packages/*/dist`, `**/dist`, `apps/web[12]`; `[*]`, `[?]`, `[[]` for literal characters). Every matching folder is judged on its own; the rule passes only if at least one folder matched and all passed. A pattern that matches nothing fails (`matched: 0`): say which pattern matched nothing instead of reporting 0 bytes. Only folders the scan entered can match. With 3.7, these rules are rejected with exit code 1; write one folder rule per folder instead.
 
@@ -138,6 +138,8 @@ To keep budgets in the repository instead, put them in `.dir-analyzer.json`:
   "budgets": ["size<=2MB", "largest<=500kB"]
 }
 ```
+
+For a monorepo, one config and one CI step cover every package: put whole-tree, folder, and pattern rules in the root `.dir-analyzer.json` (for example `"packages/*/dist:size<=2MB"`), build first, then run `npx --yes dir-analysis-tool@3 . -f markdown >> "$GITHUB_STEP_SUMMARY"`. If the `dist` folders are in `.gitignore`, don't turn on `gitignore`: an ignored folder isn't scanned, so its rules fail.
 
 ## 6. Explain what was skipped
 
