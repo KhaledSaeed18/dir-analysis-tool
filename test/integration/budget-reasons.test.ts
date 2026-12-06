@@ -150,13 +150,13 @@ describe('unmatched folder rules say why (Task 005)', () => {
         const app = byScope(result, 'packages/app');
         expect(dist.unmatched).toBe('missing');
         expect(app.unmatched).toBe('missing');
-        // Folder rules match case-sensitively; the suggestion needs a case-insensitive file system.
-        expect(dist.similar).toBe(caseInsensitive ? 'dist' : undefined);
-        expect(app.similar).toBe(caseInsensitive ? 'Packages/App' : undefined);
+        // Folder rules match case-sensitively; the suggestion is the same on every OS.
+        expect(dist.similar).toBe('dist');
+        expect(app.similar).toBe('Packages/App');
         expect(dist.skippedBy).toBeUndefined();
     });
 
-    it.runIf(caseInsensitive)('suggest the spelling in every output', async () => {
+    it('suggest the spelling in every output', async () => {
         const root = await fixture({ 'dist/d.js': 'x' });
         const result = await analyze(root, { budgets: ['Dist:size<1MB'] });
         expect(renderAnalysisAs('pretty', result, render)).toContain(
@@ -169,6 +169,41 @@ describe('unmatched folder rules say why (Task 005)', () => {
         expect(run.stderr).toContain(
             'budget failed Dist:size<1MB (folder not found: Dist; did you mean dist?)'
         );
+    });
+
+    it('say why the suggested spelling was not scanned either (3.10)', async () => {
+        const root = await fixture({ 'packages/web/dist/a.js': 'x' });
+        const options: AnalyzeOptions = { maxDepth: 2, budgets: ['Packages/web/dist:size<5MB'] };
+        const result = await analyze(root, options);
+        assertValidReport(JSON.parse(JSON.stringify(result)));
+        const budget = result.budgets![0]!;
+        expect(budget).toMatchObject({ unmatched: 'missing', similar: 'packages/web/dist' });
+        expect(budget.skippedBy).toEqual(
+            (await explainPath(root, 'packages/web/dist', options)).reason
+        );
+        expect(budget.skippedBy).toMatchObject({ source: 'max-depth', at: 'packages/web/dist' });
+        expect(renderAnalysisAs('pretty', result, render)).toContain(
+            'folder not found (did you mean packages/web/dist? not scanned either: beyond --max-depth 2)'
+        );
+        const run = await cli([
+            root,
+            '--no-config',
+            '-j',
+            '--max-depth',
+            '2',
+            '-b',
+            'Packages/web/dist:size<5MB',
+        ]);
+        expect(run.stderr).toContain(
+            '(folder not found: Packages/web/dist; did you mean packages/web/dist?, not scanned either: beyond --max-depth 2)'
+        );
+    });
+
+    it.skipIf(caseInsensitive)('suggest nothing when several spellings match', async () => {
+        const root = await fixture({ 'Dist/a.js': 'x', 'DIST/b.js': 'x' });
+        const result = await analyze(root, { budgets: ['dist:files<5'] });
+        expect(result.budgets![0]).toMatchObject({ unmatched: 'missing' });
+        expect(result.budgets![0]!.similar).toBeUndefined();
     });
 
     it('keep missing and not-a-directory without details', async () => {
@@ -267,9 +302,7 @@ describe.skipIf(isWindows)('hostile names in the reasons', () => {
         const rules = [`${evil}:files<5`, `LOW${ESC}]0;x\u0007:files<5`];
         const result = await analyze(root, { gitignore: true, budgets: rules });
         expect(result.budgets![0]!.skippedBy).toMatchObject({ rule: `${evil}/` });
-        expect(result.budgets![1]!.similar).toBe(
-            caseInsensitive ? `low${ESC}]0;x\u0007` : undefined
-        );
+        expect(result.budgets![1]!.similar).toBe(`low${ESC}]0;x\u0007`);
         for (const format of ['pretty', 'markdown'] as const) {
             const text = renderAnalysisAs(format, result, render);
             expect(escapeControlInLines(text)).toBe(text);

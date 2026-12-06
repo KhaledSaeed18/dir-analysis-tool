@@ -1,7 +1,4 @@
-import { realpath } from 'node:fs';
-import { lstat, stat } from 'node:fs/promises';
-import { promisify } from 'node:util';
-import { relative, sep } from 'node:path';
+import { lstat, readdir, stat } from 'node:fs/promises';
 import { formatBytes, parseSize, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import type {
     AnalysisResult,
@@ -278,7 +275,7 @@ export async function evaluateAllBudgets(
     const matches = matchPatterns(tree.dirs, patterns);
     const unmatched = new Map<string, Unmatched>();
     for (const scope of scopes) {
-        if (!found.has(scope)) unmatched.set(scope, await whyUnmatched(tree, scope));
+        if (!found.has(scope)) unmatched.set(scope, await lookUp(tree, scope));
     }
 
     return budgets.map((budget): BudgetResult => {
@@ -477,58 +474,76 @@ export async function skipReason(
     }
 }
 
-/** A path with its real letter case (`fs.realpath.native`; the promises API has no native form). */
-const realName = promisify(realpath.native);
-
 /** Why a folder rule's folder has no totals, with the details that explain it. */
 type Unmatched = Pick<BudgetResult, 'unmatched' | 'skippedBy' | 'similar'>;
 
-async function whyUnmatched(tree: BudgetTree, scope: string): Promise<Unmatched> {
+async function lookUp(tree: BudgetTree, scope: string): Promise<Unmatched> {
+    // Rules match letter case exactly; another spelling on disk is a suggestion, on every OS.
+    const spelling = await diskSpelling(tree.root, scope);
+    if (spelling !== null && spelling !== scope) {
+        const scanned = findFolders(tree.dirs, new Set([spelling]));
+        if (scanned.has(spelling)) return { unmatched: 'missing', similar: spelling };
+        if (await isFolderPath(joinRelative(tree.root, spelling))) {
+            const skippedBy = (await tree.explain?.(spelling)) ?? null;
+            return skippedBy
+                ? { unmatched: 'missing', similar: spelling, skippedBy }
+                : { unmatched: 'missing', similar: spelling };
+        }
+    }
     const path = joinRelative(tree.root, scope);
     let isFolder: boolean;
     try {
         const stats = await lstat(path);
         if (stats.isSymbolicLink() && !tree.followSymlinks) {
             // Not a folder to this scan; when it leads to one, say -L would follow it.
-            const leadsToFolder = await stat(path).then(
-                (s) => s.isDirectory(),
-                () => false
-            );
-            const skippedBy = leadsToFolder ? await tree.explain?.(scope) : null;
+            const skippedBy = (await isFolderPath(path)) ? await tree.explain?.(scope) : null;
             return skippedBy
                 ? { unmatched: 'not-a-directory', skippedBy }
                 : { unmatched: 'not-a-directory' };
         }
-        isFolder =
-            stats.isDirectory() || (stats.isSymbolicLink() && (await stat(path)).isDirectory());
+        isFolder = stats.isDirectory() || (stats.isSymbolicLink() && (await isFolderPath(path)));
     } catch (error) {
         const code = errorCode(error);
         if (code === 'ENOENT' || code === 'ENOTDIR') return { unmatched: 'missing' };
         isFolder = true;
     }
     if (!isFolder) return { unmatched: 'not-a-directory' };
-    // On a case-insensitive file system "Dist" opens "dist": a spelling mistake, not a skip.
-    const similar = await scannedSpelling(tree, scope, path);
-    if (similar !== null) return { unmatched: 'missing', similar };
     const skippedBy = (await tree.explain?.(scope)) ?? null;
     return skippedBy ? { unmatched: 'not-scanned', skippedBy } : { unmatched: 'not-scanned' };
 }
 
-/** The scanned folder that `path` resolves to when only its letter case differs from `scope`. */
-async function scannedSpelling(
-    tree: BudgetTree,
-    scope: string,
-    path: string
-): Promise<string | null> {
-    let real: string;
-    try {
-        const [root, target] = await Promise.all([realName(tree.root), realName(path)]);
-        real = relative(root, target).split(sep).join('/');
-    } catch {
-        return null;
+async function isFolderPath(path: string): Promise<boolean> {
+    return stat(path).then(
+        (stats) => stats.isDirectory(),
+        () => false
+    );
+}
+
+/**
+ * How `scope` is spelled on disk: each segment as written when that name exists,
+ * otherwise the one name equal to it ignoring letter case (after NFC normalization).
+ * Null when a segment has no such name, several, or its folder can't be read.
+ */
+async function diskSpelling(root: string, scope: string): Promise<string | null> {
+    const fold = (name: string): string => name.normalize('NFC').toLowerCase();
+    const spelled: string[] = [];
+    for (const segment of scope.split('/')) {
+        let names: string[];
+        try {
+            names = await readdir(joinRelative(root, spelled.join('/')));
+        } catch {
+            return null;
+        }
+        if (names.includes(segment)) {
+            spelled.push(segment);
+            continue;
+        }
+        const folded = fold(segment);
+        const same = names.filter((name) => fold(name) === folded);
+        if (same.length !== 1) return null;
+        spelled.push(same[0]!);
     }
-    if (real === scope || real.toLowerCase() !== scope.toLowerCase()) return null;
-    return findFolders(tree.dirs, new Set([real])).has(real) ? real : null;
+    return spelled.join('/');
 }
 
 /**
@@ -607,7 +622,12 @@ export function formatBudgetActual(budget: BudgetResult, units: ByteUnits): stri
 /** Why a folder rule's folder has no value, with the rule that skipped it or the likely spelling. */
 export function describeUnmatched(budget: BudgetResult, quote: (text: string) => string): string {
     const text = UNMATCHED_TEXT[budget.unmatched!];
-    if (budget.similar !== undefined) return `${text} (did you mean ${quote(budget.similar)}?)`;
+    if (budget.similar !== undefined) {
+        const also = budget.skippedBy
+            ? ` not scanned either: ${describeSkip(budget.skippedBy, quote)}`
+            : '';
+        return `${text} (did you mean ${quote(budget.similar)}?${also})`;
+    }
     if (budget.skippedBy) return `${text}: ${describeSkip(budget.skippedBy, quote)}`;
     return text;
 }

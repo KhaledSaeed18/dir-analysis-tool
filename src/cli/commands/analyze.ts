@@ -192,8 +192,13 @@ function budgetCause(
 ): string {
     const scope = budget.scope === undefined ? '' : escapeControl(budget.scope);
     if (budget.unmatched === 'missing') {
+        const also = budget.skippedBy
+            ? `, not scanned either: ${describeSkip(budget.skippedBy, escapeControl)}`
+            : '';
         const similar =
-            budget.similar === undefined ? '' : `; did you mean ${escapeControl(budget.similar)}?`;
+            budget.similar === undefined
+                ? ''
+                : `; did you mean ${escapeControl(budget.similar)}?${also}`;
         return `folder not found: ${scope}${similar}`;
     }
     if (budget.unmatched === 'not-a-directory') {

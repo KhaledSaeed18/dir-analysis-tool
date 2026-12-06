@@ -137,12 +137,15 @@ export interface BudgetResult {
     /**
      * With `unmatched: "not-scanned"`: the rule that skipped the folder, as
      * `dat explain <folder> --json` reports it with the same options. Also with
-     * `"not-a-directory"` for a symbolic link to a folder that the scan did not follow (no `-L`).
+     * `"not-a-directory"` for a symbolic link to a folder that the scan did not follow (no `-L`),
+     * and with `"missing"` + `similar` when that folder wasn't scanned either: then it explains
+     * the `similar` path.
      */
     skippedBy?: ExplainReason;
     /**
-     * With `unmatched: "missing"`: a scanned folder whose path differs only in
-     * letter case (folder rules match case-sensitively), for example `dist` for `Dist`.
+     * With `unmatched: "missing"`: the folder on disk whose path differs only in letter case
+     * (folder rules match case-sensitively), for example `dist` for `Dist`, on every OS.
+     * When it wasn't scanned either, `skippedBy` says why.
      */
     similar?: string;
     /** Pattern rules only: how many scanned folders matched. 0 fails the rule. */
