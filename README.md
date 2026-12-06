@@ -9,17 +9,17 @@
 <p><strong>Find out what is taking up space, fast.</strong> Largest folders and files, type and extension breakdowns, duplicate detection, size budgets for CI, directory diffs, and self-contained reports.</p>
 
 <p>
-  <a href="https://www.npmjs.com/package/dir-analysis-tool"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/npm/dir-analysis-tool.svg?logo=npm&amp;mode=dark" /><img src="https://shieldcn.dev/npm/dir-analysis-tool.svg?logo=npm&amp;mode=light" alt="npm version" /></picture></a>
-  <a href="https://www.npmjs.com/package/dir-analysis-tool"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/npm/dw/dir-analysis-tool.svg?mode=dark" /><img src="https://shieldcn.dev/npm/dw/dir-analysis-tool.svg?mode=light" alt="npm downloads" /></picture></a>
-  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/KhaledSaeed18/dir-analysis-tool.svg?mode=dark" /><img src="https://shieldcn.dev/github/ci/KhaledSaeed18/dir-analysis-tool.svg?mode=light" alt="CI status" /></picture></a>
-  <a href="https://www.npmjs.com/package/dir-analysis-tool"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/npm/types/dir-analysis-tool.svg?mode=dark" /><img src="https://shieldcn.dev/npm/types/dir-analysis-tool.svg?mode=light" alt="TypeScript types" /></picture></a>
-  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/npm/license/dir-analysis-tool.svg?variant=secondary&amp;mode=dark" /><img src="https://shieldcn.dev/npm/license/dir-analysis-tool.svg?variant=secondary&amp;mode=light" alt="License: MIT" /></picture></a>
+  <a href="https://www.npmjs.com/package/dir-analysis-tool"><img src="https://img.shields.io/npm/v/dir-analysis-tool?logo=npm" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/dir-analysis-tool"><img src="https://img.shields.io/npm/dw/dir-analysis-tool" alt="npm downloads" /></a>
+  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/KhaledSaeed18/dir-analysis-tool/release.yml?branch=main&amp;label=CI" alt="CI status" /></a>
+  <a href="https://www.npmjs.com/package/dir-analysis-tool"><img src="https://img.shields.io/npm/types/dir-analysis-tool" alt="TypeScript types" /></a>
+  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/dir-analysis-tool" alt="License: MIT" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/stars/KhaledSaeed18/dir-analysis-tool.svg?variant=outline&amp;mode=dark" /><img src="https://shieldcn.dev/github/stars/KhaledSaeed18/dir-analysis-tool.svg?variant=outline&amp;mode=light" alt="GitHub stars" /></picture></a>
-  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/issues"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/issues/KhaledSaeed18/dir-analysis-tool.svg?variant=outline&amp;mode=dark" /><img src="https://shieldcn.dev/github/issues/KhaledSaeed18/dir-analysis-tool.svg?variant=outline&amp;mode=light" alt="GitHub issues" /></picture></a>
-  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/release/KhaledSaeed18/dir-analysis-tool.svg?variant=ghost&amp;mode=dark" /><img src="https://shieldcn.dev/github/release/KhaledSaeed18/dir-analysis-tool.svg?variant=ghost&amp;mode=light" alt="Latest release" /></picture></a>
+  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/stargazers"><img src="https://img.shields.io/github/stars/KhaledSaeed18/dir-analysis-tool?style=flat" alt="GitHub stars" /></a>
+  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/issues"><img src="https://img.shields.io/github/issues/KhaledSaeed18/dir-analysis-tool" alt="GitHub issues" /></a>
+  <a href="https://github.com/KhaledSaeed18/dir-analysis-tool/releases"><img src="https://img.shields.io/github/v/release/KhaledSaeed18/dir-analysis-tool" alt="Latest release" /></a>
 </p>
 
 </div>
