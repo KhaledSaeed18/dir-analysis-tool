@@ -156,6 +156,83 @@ describe('dat (analyze)', () => {
         expect(pretty.stdout).toContain('Budgets');
     });
 
+    it('checks folder budgets, and says which folder failed and why', async () => {
+        const root = await fixture({
+            'dist/a.bin': bytes(4096),
+            'docs/x.md': 'x',
+            'logs/a.log': 'x',
+            'top.txt': 'x',
+            '.dir-analyzer.json': JSON.stringify({ budgets: ['docs:files=1', 'size<1MB'] }),
+        });
+        const pass = await cli([root, '-b', 'dist:size<=4KiB', '--json']);
+        expect(pass.code).toBe(0);
+        expect(json<AnalysisResult>(pass).budgets?.map((b) => b.rule)).toEqual([
+            'docs:files=1',
+            'size<1MB',
+            'dist:size<=4KiB',
+        ]);
+
+        const fail = await cli(
+            [
+                root,
+                '-e',
+                'logs/',
+                '-b',
+                'dist:size<4k',
+                '-b',
+                'nope:files=0',
+                '-b',
+                'top.txt:files=1',
+                '-b',
+                'logs:size<1MB',
+                '--json',
+            ],
+            { cwd: root }
+        );
+        expect(fail.code).toBe(2);
+        expect(fail.stderr).toContain('budget failed dist:size<4k (actual 4 KiB)');
+        expect(fail.stderr).toContain('budget failed nope:files=0 (folder not found: nope)');
+        expect(fail.stderr).toContain('budget failed top.txt:files=1 (not a folder: top.txt)');
+        expect(fail.stderr).toContain(
+            'budget failed logs:size<1MB (folder not scanned: excluded, ignored, or beyond --max-depth; dat explain logs says why)'
+        );
+        const budgets = json<AnalysisResult>(fail).budgets!;
+        expect(budgets.map((b) => [b.scope, b.unmatched, b.passed])).toEqual([
+            ['docs', undefined, true],
+            [undefined, undefined, true],
+            ['dist', undefined, false],
+            ['nope', 'missing', false],
+            ['top.txt', 'not-a-directory', false],
+            ['logs', 'not-scanned', false],
+        ]);
+
+        const pretty = await cli([root, '-b', 'nope:size<1', '--no-color']);
+        expect(pretty.code).toBe(2);
+        expect(pretty.stdout).toMatch(/nope:size<1\s+folder not found/);
+        expect(pretty.stderr).toBe('');
+    });
+
+    it.each([
+        ['/abs:size<1', /must be relative/],
+        ['a/*:size<1', /patterns/],
+        ['dist:largest<1MB', /can't be scoped/],
+    ])('rejects the folder budget %s with exit code 1', async (rule, message) => {
+        const root = await fixture({ a: 'x' });
+        const result = await cli([root, '-b', rule]);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toMatch(message);
+        expect(result.stdout).toBe('');
+    });
+
+    it('rejects a folder budget in a config file with exit code 1', async () => {
+        const root = await fixture({
+            '.dir-analyzer.json': JSON.stringify({ budgets: ['../up:size<1'] }),
+        });
+        const result = await cli([root, '--json']);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toMatch(/inside the analyzed directory/);
+    });
+
     it('writes reports to files', async () => {
         const root = await fixture({ 'a.txt': 'x' });
         const result = await cli(

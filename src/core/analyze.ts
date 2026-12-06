@@ -12,7 +12,7 @@ import {
     type SizeStat,
     type TreeNode,
 } from '../types.ts';
-import { evaluateBudgets, parseBudget, requiredFeatures, type Budget } from './budgets.ts';
+import { evaluateAllBudgets, parseBudget, requiredFeatures, type Budget } from './budgets.ts';
 import { classify, emptyTypeStats, extensionOf } from './classify.ts';
 import { findDuplicates, type DuplicateCandidate, type DuplicateProgress } from './duplicates.ts';
 import { resolveScan, toBytes, type ScanSettings } from './options.ts';
@@ -203,7 +203,13 @@ export async function analyze(path: string, options: AnalyzeOptions = {}): Promi
             settings,
             duplicates,
         });
-        if (features.budgets.length > 0) result.budgets = evaluateBudgets(features.budgets, result);
+        if (features.budgets.length > 0) {
+            result.budgets = await evaluateAllBudgets(features.budgets, result, {
+                root: scanOptions.root,
+                dirs: scanner.dirs,
+                followSymlinks: scanOptions.followSymlinks,
+            });
+        }
         result.durationMs = Math.round(performance.now() - started);
         return result;
     } finally {

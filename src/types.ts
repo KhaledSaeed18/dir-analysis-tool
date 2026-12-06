@@ -100,14 +100,26 @@ export type BudgetMetric =
 
 export type BudgetOperator = '<' | '<=' | '>' | '>=' | '=' | '!=';
 
+/**
+ * Why a scoped rule's folder has no totals: nothing exists at the path, it is
+ * not a folder, or it is a folder the scan did not enter (excluded, ignored,
+ * beyond the depth limit, or under a symlink that was not followed).
+ */
+export type BudgetUnmatched = 'missing' | 'not-a-directory' | 'not-scanned';
+
 export interface BudgetResult {
-    /** The rule as written, for example `size<=500MB`. */
+    /** The rule as written, for example `size<=500MB` or `dist:size<=2MB`. */
     rule: string;
+    /** Scoped rules only: the folder measured, relative to the root, with `/` separators. */
+    scope?: string;
     metric: BudgetMetric;
     operator: BudgetOperator;
     limit: number;
+    /** The measured value; 0 when `unmatched` is set. */
     actual: number;
     passed: boolean;
+    /** Scoped rules only, when the folder has no totals in this scan; the rule then fails. */
+    unmatched?: BudgetUnmatched;
 }
 
 export interface Summary {

@@ -226,7 +226,7 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
             const actual = formatBudgetActual(budget, r.units);
             const mark = budget.passed ? s.green('✔') : s.red('✘');
             r.line(
-                `   ${mark} ${padEndVisible(escapeControl(budget.rule), 24)} ${s.dim('actual')} ${budget.passed ? actual : s.red(actual)}`
+                `   ${mark} ${padEndVisible(escapeControl(budget.rule), 24)} ${budget.unmatched ? s.red(actual) : `${s.dim('actual')} ${budget.passed ? actual : s.red(actual)}`}`
             );
         }
     }

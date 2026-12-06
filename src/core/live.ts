@@ -12,7 +12,7 @@ import {
     type Features,
     type ScanTree,
 } from './analyze.ts';
-import { evaluateBudgets } from './budgets.ts';
+import { evaluateAllBudgets } from './budgets.ts';
 import type { IgnoreChain } from './exclude.ts';
 import { resolveScan, type ResolvedScan } from './options.ts';
 import { comparePaths, joinRelative } from './paths.ts';
@@ -405,7 +405,13 @@ export class LiveAnalysis {
             settings: this.#scan.settings,
             duplicates,
         });
-        if (features.budgets.length > 0) result.budgets = evaluateBudgets(features.budgets, result);
+        if (features.budgets.length > 0) {
+            result.budgets = await evaluateAllBudgets(features.budgets, result, {
+                root: this.#scan.options.root,
+                dirs: tree.dirs,
+                followSymlinks: this.#scan.options.followSymlinks,
+            });
+        }
         result.durationMs = Math.round(performance.now() - started);
         return result;
     }

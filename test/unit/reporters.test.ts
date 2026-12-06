@@ -199,3 +199,33 @@ describe('format dispatch', () => {
         expect(() => renderComparisonAs('html', cmp, options)).toThrow(/not available/);
     });
 });
+
+describe('scoped budgets', () => {
+    async function scopedResult() {
+        const root = await fixture({ 'dist/app.js': bytes(3000), 'top.txt': 'x' });
+        return analyze(root, {
+            budgets: ['dist:size<=2kB', 'dist:files=1', 'nope:size<1', 'top.txt:files=1'],
+        });
+    }
+
+    it('show the measured value, or why the folder has none, in every format', async () => {
+        const result = await scopedResult();
+        const pretty = renderAnalysis(result, { width: 120 });
+        expect(pretty).toContain('3 failed');
+        expect(pretty).toMatch(/✘ dist:size<=2kB\s+actual 3 kB/);
+        expect(pretty).toMatch(/✔ dist:files=1\s+actual 1/);
+        expect(pretty).toMatch(/✘ nope:size<1\s+folder not found/);
+        expect(pretty).toMatch(/✘ top\.txt:files=1\s+not a folder/);
+        expect(pretty).not.toMatch(/actual folder/);
+
+        const md = renderAnalysisMarkdown(result);
+        expect(md).toContain('| ❌ | `nope:size<1` | folder not found |');
+        expect(md).toContain('| ❌ | `top.txt:files=1` | not a folder |');
+
+        const html = renderAnalysisHtml(result);
+        expect(html).toContain(
+            '<code>nope:size&lt;1</code><span class="muted">folder not found</span>'
+        );
+        expect(html).toContain('<span class="muted">actual 3 kB</span>');
+    });
+});

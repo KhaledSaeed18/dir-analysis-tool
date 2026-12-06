@@ -27,7 +27,7 @@ describe('dat init (interactive)', () => {
                 'x',
                 '7',
                 'size<1k, nope',
-                'size<=1GB, duplicates=0'
+                'size<=1GB, duplicates=0, dist:size<=2MB'
             ),
         });
         expect(result.code).toBe(0);
@@ -48,7 +48,7 @@ describe('dat init (interactive)', () => {
             largeFiles: '50MB',
             duplicates: true,
             top: 7,
-            budgets: ['size<=1GB', 'duplicates=0'],
+            budgets: ['size<=1GB', 'duplicates=0', 'dist:size<=2MB'],
         });
     });
 

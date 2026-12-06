@@ -441,3 +441,158 @@ describe('analyze: robustness', () => {
         expect(result.tree).toMatchObject({ files: 0, bytes: 0 });
     });
 });
+
+describe('analyze: scoped budgets', () => {
+    const tree = {
+        'dist/app.js': bytes(3000),
+        'dist/assets/logo.png': bytes(2000),
+        'dist/assets/icons/a.svg': bytes(500),
+        'docs/guide.md': bytes(100),
+        'top.txt': bytes(10),
+    };
+
+    it('measures each folder from the totals of the one scan', async () => {
+        const root = await fixture(tree);
+        const result = await analyze(root, {
+            tree: { depth: 3 },
+            budgets: [
+                'dist:size<=5500',
+                'dist:size<5500',
+                'dist:files=3',
+                'dist:dirs=2',
+                'dist/assets:size=2500',
+                'dist/assets/icons:dirs=0',
+                'docs:disk>0',
+                'size=5610',
+            ],
+        });
+        expect(result.budgets?.map((b) => [b.rule, b.actual, b.passed])).toEqual([
+            ['dist:size<=5500', 5500, true],
+            ['dist:size<5500', 5500, false],
+            ['dist:files=3', 3, true],
+            ['dist:dirs=2', 2, true],
+            ['dist/assets:size=2500', 2500, true],
+            ['dist/assets/icons:dirs=0', 0, true],
+            ['docs:disk>0', expect.any(Number), true],
+            ['size=5610', 5610, true],
+        ]);
+        // The same numbers the tree reports.
+        const dist = result.tree?.children?.find((c) => c.name === 'dist');
+        expect(dist).toMatchObject({ bytes: 5500, files: 3 });
+        expect(result.budgets?.[0]).toEqual({
+            rule: 'dist:size<=5500',
+            scope: 'dist',
+            metric: 'size',
+            operator: '<=',
+            limit: 5500,
+            actual: 5500,
+            passed: true,
+        });
+        expect(result.budgets?.at(-1)).not.toHaveProperty('scope');
+        expect(result.budgets?.at(-1)).not.toHaveProperty('unmatched');
+    });
+
+    it('judges nested and repeated scopes independently', async () => {
+        const root = await fixture(tree);
+        const result = await analyze(root, {
+            budgets: ['dist/assets:files=2', 'dist:files=3', 'dist/assets:files=2', '.:files=5'],
+        });
+        expect(result.budgets?.map((b) => b.passed)).toEqual([true, true, true, true]);
+    });
+
+    it('fails a folder it did not find, whatever the operator, and says why', async () => {
+        const root = await fixture({
+            ...tree,
+            '.gitignore': 'build/\n',
+            'build/out.js': 'x',
+            'logs/a.log': 'x',
+        });
+        const result = await analyze(root, {
+            gitignore: true,
+            exclude: ['logs/'],
+            maxDepth: 1,
+            budgets: [
+                'nope:files=0',
+                'nope/deeper:size<1',
+                'top.txt:files=1',
+                'top.txt/x:files=0',
+                'build:files=0',
+                'logs:size<1MB',
+                'dist/assets:files>=0',
+                'dist:files=1',
+            ],
+        });
+        expect(result.budgets?.map((b) => [b.unmatched, b.actual, b.passed])).toEqual([
+            ['missing', 0, false],
+            ['missing', 0, false],
+            ['not-a-directory', 0, false],
+            ['missing', 0, false],
+            ['not-scanned', 0, false],
+            ['not-scanned', 0, false],
+            ['not-scanned', 0, false],
+            // dist is scanned, but with depth 1 only its own files count.
+            [undefined, 1, true],
+        ]);
+    });
+
+    it.skipIf(isWindows)(
+        'reports a symlinked folder as not scanned unless -L follows it',
+        async () => {
+            const root = await fixture({
+                ...tree,
+                link: { symlink: 'dist' },
+                file: { symlink: 'top.txt' },
+            });
+            const plain = await analyze(root, { budgets: ['link:files=3', 'file:files=1'] });
+            expect(plain.budgets?.map((b) => b.unmatched)).toEqual([
+                'not-a-directory',
+                'not-a-directory',
+            ]);
+            const followed = await analyze(root, {
+                followSymlinks: true,
+                budgets: ['dist:files=3', 'link:files>=0', 'file:files=1'],
+            });
+            // With -L, shared data counts once, under the path that sorts first ("dist").
+            expect(followed.budgets?.map((b) => [b.unmatched, b.passed])).toEqual([
+                [undefined, true],
+                ['not-scanned', false],
+                ['not-a-directory', false],
+            ]);
+        }
+    );
+
+    it.skipIf(isWindows)('counts hard-linked data in the folder that sorts first', async () => {
+        const root = await fixture({
+            'a/x.bin': bytes(4 * KiB),
+            'b/y.bin': { hardlink: 'a/x.bin' },
+        });
+        const once = await analyze(root, { budgets: ['a:size=4096', 'b:size=0', 'b:files=0'] });
+        expect(once.budgets?.map((b) => b.passed)).toEqual([true, true, true]);
+        const every = await analyze(root, {
+            countHardlinks: true,
+            budgets: ['a:size=4096', 'b:size=4096', 'b:files=1'],
+        });
+        expect(every.budgets?.map((b) => b.passed)).toEqual([true, true, true]);
+    });
+
+    it.skipIf(isWindows)('matches folder names that contain ":"', async () => {
+        const root = await fixture({ 'a:b/c.txt': 'xyz' });
+        const result = await analyze(root, { budgets: ['a:b:size=3'] });
+        expect(result.budgets?.[0]).toMatchObject({ scope: 'a:b', actual: 3, passed: true });
+    });
+
+    it('matches names exactly, letter case included', async () => {
+        const root = await fixture(tree);
+        const result = await analyze(root, { budgets: ['Dist:files=3'] });
+        // On a case-insensitive file system the folder exists under another spelling.
+        expect(result.budgets?.[0]?.passed).toBe(false);
+        expect(['missing', 'not-scanned']).toContain(result.budgets?.[0]?.unmatched);
+    });
+
+    it('rejects a metric that cannot be scoped', async () => {
+        const root = await fixture(tree);
+        await expect(analyze(root, { budgets: ['dist:largest<1'] })).rejects.toThrow(
+            /can't be scoped/
+        );
+    });
+});

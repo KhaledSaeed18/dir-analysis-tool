@@ -269,7 +269,11 @@
             "properties": {
                 "rule": {
                     "type": "string",
-                    "description": "The rule as written, for example size<=500MB."
+                    "description": "The rule as written, for example size<=500MB or dist:size<=2MB."
+                },
+                "scope": {
+                    "type": "string",
+                    "description": "Scoped rules only: the folder measured, relative to the root, with / separators."
                 },
                 "metric": {
                     "enum": [
@@ -297,6 +301,10 @@
                 },
                 "passed": {
                     "type": "boolean"
+                },
+                "unmatched": {
+                    "enum": ["missing", "not-a-directory", "not-scanned"],
+                    "description": "Scoped rules only, when the folder has no totals in this scan (actual is then 0 and the rule fails): nothing at the path, not a folder, or a folder the scan did not enter."
                 }
             }
         },

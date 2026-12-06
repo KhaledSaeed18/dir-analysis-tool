@@ -79,7 +79,7 @@ export function renderAnalysisHtml(result: AnalysisResult, options: HtmlOptions 
                 `<ul class="budgets">${result.budgets
                     .map((x) => {
                         const actual = formatBudgetActual(x, units);
-                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">actual ${e(actual)}</span></li>`;
+                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">${x.unmatched ? '' : 'actual '}${e(actual)}</span></li>`;
                     })
                     .join('')}</ul>`
             )

@@ -205,7 +205,7 @@ export function addReportOptions(command: Command): Command {
         .addOption(
             option(
                 '-b, --budget <rule>',
-                'fail with exit code 2 unless a rule holds, e.g. "size<=500MB" (repeatable)',
+                'fail with exit code 2 unless a rule holds, e.g. "size<=500MB", or for one folder "dist:size<=2MB" (repeatable)',
                 REPORT_GROUP
             ).argParser(collect(parseBudget))
         );
