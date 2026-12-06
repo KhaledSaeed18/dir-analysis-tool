@@ -229,8 +229,11 @@ export class Scanner {
     readonly #filtersActive: boolean;
     /** `dev:ino` of files counted as they were found: every one-link file when following symlinks. */
     readonly #seenInodes = new Set<string>();
-    /** `dev:ino` of entered directories, tracked only when following symlinks. */
-    readonly #seenDirs = new Set<string>();
+    /**
+     * `dev:ino` of claimed directories, tracked only when following symlinks:
+     * the index of the folder they were entered as, or -1 when not entered (too deep).
+     */
+    readonly #seenDirs = new Map<string, number>();
     /**
      * Files that more than one path may lead to (several hard links, or a
      * followed symlink), by `dev:ino`: the path chosen so far. They are counted
@@ -260,7 +263,9 @@ export class Scanner {
             chain = start.chain;
         } else {
             const rootStats = await stat(root);
-            if (this.#options.followSymlinks) this.#seenDirs.add(await inodeKey(rootStats, root));
+            if (this.#options.followSymlinks) {
+                this.#seenDirs.set(await inodeKey(rootStats, root), 0);
+            }
             chain = await excluder.loadAncestorChain(root);
         }
         const index = this.#addDir(start ? basename(start.rel) : '', -1, start?.depth ?? 0, chain);
@@ -308,8 +313,14 @@ export class Scanner {
             this.#linkedDirs = [];
             for (const link of round) {
                 if (this.#seenDirs.has(link.key)) continue;
-                this.#seenDirs.add(link.key);
-                this.#enterDir(link.parent, link.name, link.fullPath, link.chain, link.relPath);
+                this.#claimDir(
+                    link.key,
+                    link.parent,
+                    link.name,
+                    link.fullPath,
+                    link.chain,
+                    link.relPath
+                );
             }
             await this.#limiter.idle();
         }
@@ -442,24 +453,56 @@ export class Scanner {
         }
     }
 
-    #enterDir(
+    /**
+     * The folder a directory was entered as, by its `inodeKey`: with followSymlinks, one
+     * folder however many paths lead to it. Undefined when it was not entered.
+     */
+    enteredDir(key: string): number | undefined {
+        const index = this.#seenDirs.get(key);
+        return index === undefined || index < 0 ? undefined : index;
+    }
+
+    /** The folder an absolute path leads to (following links), when the scan entered it. */
+    async enteredFolder(path: string): Promise<number | undefined> {
+        try {
+            return this.enteredDir(await inodeKey(await stat(path), path));
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Enters a directory once per identity, remembering the folder it became. */
+    #claimDir(
+        key: string,
         parent: number,
         name: string,
         fullPath: string,
         chain: IgnoreChain,
         relPath: string
     ): void {
+        this.#seenDirs.set(key, this.#enterDir(parent, name, fullPath, chain, relPath));
+    }
+
+    /** Enters a directory; returns its folder index, or -1 when it is not entered. */
+    #enterDir(
+        parent: number,
+        name: string,
+        fullPath: string,
+        chain: IgnoreChain,
+        relPath: string
+    ): number {
         const depth = this.dirs[parent]!.depth + 1;
         if (depth > this.#options.maxDepth) {
             this.#options.onSkip?.({ kind: 'depth', dir: parent, name, depth });
-            return;
+            return -1;
         }
         if (this.#options.start?.shallow) {
             this.#visitor.subfolder?.(parent, name, chain);
-            return;
+            return -1;
         }
         const child = this.#addDir(name, parent, depth, chain);
         this.#limiter.run(() => this.#scanDir(child, fullPath, chain, relPath));
+        return child;
     }
 
     async #statFile(dirIndex: number, name: string, fullPath: string): Promise<void> {
@@ -536,8 +579,7 @@ export class Scanner {
                 return;
             }
             if (this.#seenDirs.has(key)) return;
-            this.#seenDirs.add(key);
-            this.#enterDir(dirIndex, name, fullPath, chain, relPath);
+            this.#claimDir(key, dirIndex, name, fullPath, chain, relPath);
         } else if (stats.isFile()) {
             const pending = this.#acceptFile(dirIndex, name, fullPath, stats, isSymlink);
             if (pending) await pending;

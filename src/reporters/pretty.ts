@@ -1,4 +1,9 @@
-import { describeBudget, formatBudgetActual, formatBudgetValue } from '../core/budgets.ts';
+import {
+    countedAs,
+    describeBudget,
+    formatBudgetActual,
+    formatBudgetValue,
+} from '../core/budgets.ts';
 import { formatBytes, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import { createStyle, type Style } from '../format/style.ts';
 import { formatAge, formatElapsed } from '../format/time.ts';
@@ -231,7 +236,7 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
         for (const budget of result.budgets) {
             const mark = budget.passed ? s.green('✔') : s.red('✘');
             const words = describeBudget(budget, r.units, escapeControl);
-            const actual = formatBudgetActual(budget, r.units);
+            const actual = formatBudgetActual(budget, r.units) + countedAs(budget, escapeControl);
             const outcome =
                 words === null
                     ? `${s.dim('actual')} ${budget.passed ? actual : s.red(actual)}`

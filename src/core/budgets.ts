@@ -249,6 +249,11 @@ export interface BudgetTree {
     own(metric: FolderMetric): ArrayLike<number>;
     /** Why the scan skipped a folder (`dat explain`'s reason), for a failing folder rule. */
     explain?(scope: string): Promise<ExplainReason | null>;
+    /**
+     * With followSymlinks: the index in `dirs` of the folder an absolute path leads to,
+     * when the scan entered it (under whichever path it chose). Undefined otherwise.
+     */
+    entered?(path: string): Promise<number | undefined>;
 }
 
 /**
@@ -274,8 +279,16 @@ export async function evaluateAllBudgets(
     const found = findFolders(tree.dirs, scopes);
     const matches = matchPatterns(tree.dirs, patterns);
     const unmatched = new Map<string, Unmatched>();
+    const measuredAt = new Map<string, string>();
     for (const scope of scopes) {
-        if (!found.has(scope)) unmatched.set(scope, await lookUp(tree, scope));
+        if (found.has(scope)) continue;
+        const lookup = await lookUp(tree, scope);
+        if ('index' in lookup) {
+            found.set(scope, lookup.index);
+            measuredAt.set(scope, relativePathOf(tree.dirs, lookup.index));
+        } else {
+            unmatched.set(scope, lookup);
+        }
     }
 
     return budgets.map((budget): BudgetResult => {
@@ -320,7 +333,11 @@ export async function evaluateAllBudgets(
             return { ...budget, actual: 0, passed: false, ...unmatched.get(budget.scope)! };
         }
         const actual = values.read(metric, index);
-        return { ...budget, actual, passed: compare(actual, operator, limit) };
+        const at = measuredAt.get(budget.scope);
+        const passed = compare(actual, operator, limit);
+        return at === undefined
+            ? { ...budget, actual, passed }
+            : { ...budget, actual, passed, measuredAt: at };
     });
 }
 
@@ -477,7 +494,10 @@ export async function skipReason(
 /** Why a folder rule's folder has no totals, with the details that explain it. */
 type Unmatched = Pick<BudgetResult, 'unmatched' | 'skippedBy' | 'similar'>;
 
-async function lookUp(tree: BudgetTree, scope: string): Promise<Unmatched> {
+/** A folder rule's folder found under another path (`measuredAt`), or why it has no totals. */
+type Lookup = { index: number } | Unmatched;
+
+async function lookUp(tree: BudgetTree, scope: string): Promise<Lookup> {
     // Rules match letter case exactly; another spelling on disk is a suggestion, on every OS.
     const spelling = await diskSpelling(tree.root, scope);
     if (spelling !== null && spelling !== scope) {
@@ -508,6 +528,9 @@ async function lookUp(tree: BudgetTree, scope: string): Promise<Unmatched> {
         isFolder = true;
     }
     if (!isFolder) return { unmatched: 'not-a-directory' };
+    // With -L a folder is entered once, under one of the paths that lead to it.
+    const index = tree.followSymlinks ? await tree.entered?.(path) : undefined;
+    if (index !== undefined) return { index };
     const skippedBy = (await tree.explain?.(scope)) ?? null;
     return skippedBy ? { unmatched: 'not-scanned', skippedBy } : { unmatched: 'not-scanned' };
 }
@@ -630,6 +653,11 @@ export function describeUnmatched(budget: BudgetResult, quote: (text: string) =>
     }
     if (budget.skippedBy) return `${text}: ${describeSkip(budget.skippedBy, quote)}`;
     return text;
+}
+
+/** ` (counted as <path>)` for a folder rule measured under another path (`measuredAt`), else ''. */
+export function countedAs(budget: BudgetResult, quote: (text: string) => string): string {
+    return budget.measuredAt === undefined ? '' : ` (counted as ${quote(budget.measuredAt)})`;
 }
 
 /** Formats one value of a budget's metric, in the unit system of the rule's own limit. */

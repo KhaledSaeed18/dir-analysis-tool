@@ -148,6 +148,12 @@ export interface BudgetResult {
      * When it wasn't scanned either, `skippedBy` says why.
      */
     similar?: string;
+    /**
+     * Folder rules only, with `--follow-symlinks`: the scanned folder whose totals were used
+     * when the rule's path leads to a folder the scan entered under another path (a real
+     * path, or the link that sorts first). `scope` stays the path the rule names.
+     */
+    measuredAt?: string;
     /** Pattern rules only: how many scanned folders matched. 0 fails the rule. */
     matched?: number;
     /** Pattern rules only: every matching folder that failed, sorted by path. Never cut. */

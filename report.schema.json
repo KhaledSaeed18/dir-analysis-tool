@@ -333,6 +333,10 @@
                     "type": "string",
                     "description": "With unmatched \"missing\": the folder on disk whose path differs only in letter case (folder rules match case-sensitively), on every OS; when it was not scanned either, skippedBy says why."
                 },
+                "measuredAt": {
+                    "type": "string",
+                    "description": "Folder rules only, with --follow-symlinks: the scanned folder whose totals were used when the rule's path leads to a folder the scan entered under another path. scope stays the path the rule names."
+                },
                 "matched": {
                     "type": "integer",
                     "minimum": 0,
