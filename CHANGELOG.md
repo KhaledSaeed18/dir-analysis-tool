@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.9.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.8.0...v3.9.0) (2026-12-06)
+
+### Features
+
+* **budgets:** say which rule skipped a folder, and suggest its spelling ([cb8f5c8](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/cb8f5c82f51f231da10f18a046fd5dc346595409))
+
+### Bug Fixes
+
+* **init:** keep digit-grouping commas in budget answers ([59da0ee](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/59da0eee3345948eb5f0ab17afa18ec39f7383e9))
+* **report:** line up long budget rules in the terminal report ([f3663c8](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/f3663c8b22521bf243cefe96a4d78ef716f187c8))
+
 ## [3.8.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.7.0...v3.8.0) (2026-12-06)
 
 ### Features
