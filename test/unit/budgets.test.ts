@@ -109,7 +109,6 @@ describe('parseBudget: scoped rules', () => {
             metric: 'files',
             limit: 500,
         });
-        expect(parseBudget('a:b:disk<1MB').scope).toBe('a:b');
         expect(parseBudget('dist:DIRS=0')).toMatchObject({ scope: 'dist', metric: 'dirs' });
     });
 
@@ -134,10 +133,13 @@ describe('parseBudget: scoped rules', () => {
     it.skipIf(process.platform !== 'win32')('accepts \\ as a separator on Windows', () => {
         expect(parseBudget('dist\\assets:size<1').scope).toBe('dist/assets');
         expect(() => parseBudget('C:\\dist:size<1')).toThrow(/relative/);
+        expect(() => parseBudget('a:b:disk<1MB')).toThrow(/relative/);
     });
 
-    it.skipIf(process.platform === 'win32')('keeps \\ as part of a name elsewhere', () => {
+    it.skipIf(process.platform === 'win32')('keeps \\ and : as part of a name elsewhere', () => {
         expect(parseBudget('a\\b:size<1').scope).toBe('a\\b');
+        // On Windows "a:" is a drive, and ":" is not allowed in a name.
+        expect(parseBudget('a:b:disk<1MB').scope).toBe('a:b');
     });
 
     it.each([
