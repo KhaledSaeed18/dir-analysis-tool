@@ -371,10 +371,10 @@ dat . -b "packages/web/dist:size<=2MB" -b "packages/api/dist:size<=500kB" -b "pu
 - **The folder** is a path relative to the analyzed directory, with `/` separators (`\` also works on Windows), matched exactly, letter case included. `./dist/` is the same as `dist`; `.` is the whole tree.
 - **Metrics:** every metric but `duplicates` and `wasted` (3.8 or later; 3.7 has `size`, `disk`, `files`, and `dirs`). `largest`, `errors`, `large`, `empty`, and `stale` count the folder's whole subtree, and `large` and `stale` use the `--large-files` and `--stale` settings, as whole-tree rules do.
 - **What counts** is what the scan counts: excludes, `.gitignore` with `-g`, size and date filters, and `--max-depth` apply as they do to the totals. Hard-linked data is counted once, in the folder of the link whose path sorts first; `--count-hardlinks` counts it in every folder.
-- **A folder that isn't found fails its rule**, whatever the operator, so a typo or a build step that didn't run fails the check instead of passing with 0 bytes. The report says why: the folder doesn't exist, the path is not a folder, or the scan didn't enter it (excluded, ignored, beyond `--max-depth`, or behind a symlink without `-L`; `dat explain <path>` says which).
+- **A folder that isn't found fails its rule**, whatever the operator, so a typo or a build step that didn't run fails the check instead of passing with 0 bytes. The report says why: the folder doesn't exist (3.9 or later suggests the scanned spelling when only the letter case differs: `folder not found (did you mean dist?)`), the path is not a folder, or the scan didn't enter it, with the rule that skipped it (3.9 or later): `folder not scanned: exclude pattern 1 logs/`, `.gitignore:3 build/`, `beyond --max-depth 2`, `default exclude node_modules (--all includes it)`. A symbolic link without `-L` is `not a folder: symbolic link not followed (-L follows it)`.
 - **Rules are independent.** `dist` and `dist/assets` can each have a limit; a file in `dist/assets` counts toward both.
 
-In JSON, a folder rule's result also has `scope`, the folder it measured, and, when the folder wasn't found, `unmatched` (`missing`, `not-a-directory`, or `not-scanned`) with `actual` 0 and `passed` false:
+In JSON, a folder rule's result also has `scope`, the folder it measured, and, when the folder wasn't found, `unmatched` (`missing`, `not-a-directory`, or `not-scanned`) with `actual` 0 and `passed` false. 3.9 adds `skippedBy`, the rule that skipped the folder in the shape `dat explain --json` gives its `reason`, and `similar`, the scanned folder a `missing` one differs from only in letter case:
 
 ```json
 {
@@ -385,6 +385,31 @@ In JSON, a folder rule's result also has `scope`, the folder it measured, and, w
   "limit": 2000000,
   "actual": 2310455,
   "passed": false
+}
+```
+
+```json
+{
+  "rule": "logs:size<1MB",
+  "scope": "logs",
+  "metric": "size",
+  "operator": "<",
+  "limit": 1000000,
+  "actual": 0,
+  "passed": false,
+  "unmatched": "not-scanned",
+  "skippedBy": {
+    "source": "pattern",
+    "at": "logs",
+    "ancestor": false,
+    "file": null,
+    "line": null,
+    "rule": "logs/",
+    "index": 0,
+    "limit": null,
+    "actual": null,
+    "code": null
+  }
 }
 ```
 
@@ -428,6 +453,33 @@ A GitHub Actions step that posts a report to the job summary and enforces a budg
 - name: Check the bundle size
   run: npx dir-analysis-tool@3 dist -b "size<=2MB" -f markdown >> "$GITHUB_STEP_SUMMARY"
 ```
+
+### A monorepo in CI
+
+Keep the rules in `.dir-analyzer.json` at the repository root, so local runs and CI check the same limits. Whole-tree, folder, and pattern rules mix freely:
+
+```json
+{
+  "$schema": "https://unpkg.com/dir-analysis-tool@3/schema.json",
+  "gitignore": false,
+  "budgets": [
+    "packages/*/dist:size<=2MB",
+    "packages/*/dist:largest<500kB",
+    "apps/web/public/images:files<300",
+    "errors=0"
+  ]
+}
+```
+
+Build first, then one step checks every package and writes the Markdown report to the job summary. Any failing rule exits with code 2 and fails the step; the summary and the step log name each folder that failed and why:
+
+```yaml
+- run: pnpm build
+- name: Check package sizes
+  run: npx dir-analysis-tool@3 . -f markdown >> "$GITHUB_STEP_SUMMARY"
+```
+
+`"gitignore": false` matters when `dist` folders are in `.gitignore`: an ignored folder is not scanned, so its rules fail with `folder not scanned: .gitignore:1 dist/` (the default is already off; the line keeps a later change from hiding the build output).
 
 ## Output formats
 

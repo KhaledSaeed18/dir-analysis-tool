@@ -230,7 +230,7 @@ export function renderAnalysis(result: AnalysisResult, options: PrettyOptions = 
         );
         for (const budget of result.budgets) {
             const mark = budget.passed ? s.green('✔') : s.red('✘');
-            const words = describeBudget(budget, r.units);
+            const words = describeBudget(budget, r.units, escapeControl);
             const actual = formatBudgetActual(budget, r.units);
             const outcome =
                 words === null

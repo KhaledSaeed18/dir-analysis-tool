@@ -1,4 +1,7 @@
+import { realpath } from 'node:fs';
 import { lstat, stat } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { relative, sep } from 'node:path';
 import { formatBytes, parseSize, unitsOf, type ByteUnits } from '../format/bytes.ts';
 import type {
     AnalysisResult,
@@ -9,6 +12,8 @@ import type {
     BudgetUnmatched,
 } from '../types.ts';
 import { errorCode } from '../errors.ts';
+import { explainPath, type ExplainReason } from './explain.ts';
+import type { ScanSettings } from './options.ts';
 import { LinearGlob, parseRule } from './gitignore.ts';
 import { comparePaths, joinRelative } from './paths.ts';
 import { relativePathOf, type DirNode } from './scanner.ts';
@@ -245,6 +250,8 @@ export interface BudgetTree {
      * indexed like `dirs`. Called only when a scoped rule uses the metric.
      */
     own(metric: FolderMetric): ArrayLike<number>;
+    /** Why the scan skipped a folder (`dat explain`'s reason), for a failing folder rule. */
+    explain?(scope: string): Promise<ExplainReason | null>;
 }
 
 /**
@@ -269,7 +276,7 @@ export async function evaluateAllBudgets(
     const values = new FolderValues(tree);
     const found = findFolders(tree.dirs, scopes);
     const matches = matchPatterns(tree.dirs, patterns);
-    const unmatched = new Map<string, BudgetUnmatched>();
+    const unmatched = new Map<string, Unmatched>();
     for (const scope of scopes) {
         if (!found.has(scope)) unmatched.set(scope, await whyUnmatched(tree, scope));
     }
@@ -313,7 +320,7 @@ export async function evaluateAllBudgets(
         }
         const index = found.get(budget.scope);
         if (index === undefined) {
-            return { ...budget, actual: 0, passed: false, unmatched: unmatched.get(budget.scope)! };
+            return { ...budget, actual: 0, passed: false, ...unmatched.get(budget.scope)! };
         }
         const actual = values.read(metric, index);
         return { ...budget, actual, passed: compare(actual, operator, limit) };
@@ -456,22 +463,115 @@ function countFolders(dirs: readonly DirNode[]): Uint32Array {
     return counts;
 }
 
-async function whyUnmatched(tree: BudgetTree, scope: string): Promise<BudgetUnmatched> {
-    const path = joinRelative(tree.root, scope);
+/** The rule that skipped `scope` in a scan with these settings, as `dat explain` reports it. */
+export async function skipReason(
+    root: string,
+    scope: string,
+    settings: ScanSettings
+): Promise<ExplainReason | null> {
     try {
-        const stats = await lstat(path);
-        if (stats.isDirectory()) return 'not-scanned';
-        if (stats.isSymbolicLink() && tree.followSymlinks) {
-            return (await stat(path)).isDirectory() ? 'not-scanned' : 'not-a-directory';
-        }
-        return 'not-a-directory';
-    } catch (error) {
-        const code = errorCode(error);
-        return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'not-scanned';
+        const explained = await explainPath(root, scope, settings);
+        return explained.decision === 'included' ? null : explained.reason;
+    } catch {
+        return null;
     }
 }
 
-/** How an unmatched scoped rule reads in reports, in place of its measured value. */
+/** A path with its real letter case (`fs.realpath.native`; the promises API has no native form). */
+const realName = promisify(realpath.native);
+
+/** Why a folder rule's folder has no totals, with the details that explain it. */
+type Unmatched = Pick<BudgetResult, 'unmatched' | 'skippedBy' | 'similar'>;
+
+async function whyUnmatched(tree: BudgetTree, scope: string): Promise<Unmatched> {
+    const path = joinRelative(tree.root, scope);
+    let isFolder: boolean;
+    try {
+        const stats = await lstat(path);
+        if (stats.isSymbolicLink() && !tree.followSymlinks) {
+            // Not a folder to this scan; when it leads to one, say -L would follow it.
+            const leadsToFolder = await stat(path).then(
+                (s) => s.isDirectory(),
+                () => false
+            );
+            const skippedBy = leadsToFolder ? await tree.explain?.(scope) : null;
+            return skippedBy
+                ? { unmatched: 'not-a-directory', skippedBy }
+                : { unmatched: 'not-a-directory' };
+        }
+        isFolder =
+            stats.isDirectory() || (stats.isSymbolicLink() && (await stat(path)).isDirectory());
+    } catch (error) {
+        const code = errorCode(error);
+        if (code === 'ENOENT' || code === 'ENOTDIR') return { unmatched: 'missing' };
+        isFolder = true;
+    }
+    if (!isFolder) return { unmatched: 'not-a-directory' };
+    // On a case-insensitive file system "Dist" opens "dist": a spelling mistake, not a skip.
+    const similar = await scannedSpelling(tree, scope, path);
+    if (similar !== null) return { unmatched: 'missing', similar };
+    const skippedBy = (await tree.explain?.(scope)) ?? null;
+    return skippedBy ? { unmatched: 'not-scanned', skippedBy } : { unmatched: 'not-scanned' };
+}
+
+/** The scanned folder that `path` resolves to when only its letter case differs from `scope`. */
+async function scannedSpelling(
+    tree: BudgetTree,
+    scope: string,
+    path: string
+): Promise<string | null> {
+    let real: string;
+    try {
+        const [root, target] = await Promise.all([realName(tree.root), realName(path)]);
+        real = relative(root, target).split(sep).join('/');
+    } catch {
+        return null;
+    }
+    if (real === scope || real.toLowerCase() !== scope.toLowerCase()) return null;
+    return findFolders(tree.dirs, new Set([real])).has(real) ? real : null;
+}
+
+/**
+ * The rule that skipped a folder, in words: what `dat explain` would name.
+ * `quote` marks text from the file system or the user (escaped by the caller's format).
+ */
+export function describeSkip(reason: ExplainReason, quote: (text: string) => string): string {
+    const rule = quote(reason.rule ?? '');
+    let text: string;
+    switch (reason.source) {
+        case 'default':
+            text = `default exclude ${rule} (--all includes it)`;
+            break;
+        case 'pattern':
+            text = `exclude pattern ${(reason.index ?? 0) + 1} ${rule}`;
+            break;
+        case 'gitignore':
+        case 'info-exclude':
+            text = `${quote(`${reason.file ?? ''}:${reason.line ?? ''}`)} ${rule}`;
+            break;
+        case 'max-depth':
+            text = `beyond --max-depth ${String(reason.limit)}`;
+            break;
+        case 'symlink':
+            text =
+                reason.code === null
+                    ? 'symbolic link not followed (-L follows it)'
+                    : `symbolic link that leads nowhere (${reason.code})`;
+            break;
+        case 'error':
+            text = `unreadable${reason.code ? ` (${reason.code})` : ''}`;
+            break;
+        case 'size':
+        case 'date':
+        case 'special-file':
+        case 'unknown':
+            text = 'no single rule identified';
+            break;
+    }
+    return reason.ancestor ? `${text}, at ${quote(reason.at)}` : text;
+}
+
+/** How an unmatched folder rule reads in reports, before any details. */
 export const UNMATCHED_TEXT: Readonly<Record<BudgetUnmatched, string>> = {
     missing: 'folder not found',
     'not-a-directory': 'not a folder',
@@ -504,6 +604,14 @@ export function formatBudgetActual(budget: BudgetResult, units: ByteUnits): stri
     return formatBudgetValue(budget, budget.actual, units);
 }
 
+/** Why a folder rule's folder has no value, with the rule that skipped it or the likely spelling. */
+export function describeUnmatched(budget: BudgetResult, quote: (text: string) => string): string {
+    const text = UNMATCHED_TEXT[budget.unmatched!];
+    if (budget.similar !== undefined) return `${text} (did you mean ${quote(budget.similar)}?)`;
+    if (budget.skippedBy) return `${text}: ${describeSkip(budget.skippedBy, quote)}`;
+    return text;
+}
+
 /** Formats one value of a budget's metric, in the unit system of the rule's own limit. */
 export function formatBudgetValue(budget: BudgetResult, value: number, units: ByteUnits): string {
     if (BUDGET_METRICS[budget.metric].kind === 'count') return value.toLocaleString('en-US');
@@ -514,8 +622,12 @@ export function formatBudgetValue(budget: BudgetResult, value: number, units: By
  * How a budget's outcome reads when it isn't a single measured value: why a
  * folder has none, or how a pattern's folders fared. `null` for a plain value.
  */
-export function describeBudget(budget: BudgetResult, units: ByteUnits): string | null {
-    if (budget.unmatched) return UNMATCHED_TEXT[budget.unmatched];
+export function describeBudget(
+    budget: BudgetResult,
+    units: ByteUnits,
+    quote: (text: string) => string = (text) => text
+): string | null {
+    if (budget.unmatched) return describeUnmatched(budget, quote);
     if (budget.matched === undefined) return null;
     const failed = budget.failures?.length ?? 0;
     const folders = (n: number): string =>

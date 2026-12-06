@@ -78,8 +78,9 @@ export function renderAnalysisHtml(result: AnalysisResult, options: HtmlOptions 
                 failed > 0 ? `${failed} failed` : 'all passed',
                 `<ul class="budgets">${result.budgets
                     .map((x) => {
-                        const words = describeBudget(x, units);
-                        const outcome = words ?? `actual ${formatBudgetActual(x, units)}`;
+                        // Quoted names arrive escaped; the rest is the tool's own wording.
+                        const words = describeBudget(x, units, (t) => `<code>${e(t)}</code>`);
+                        const outcome = words ?? `actual ${e(formatBudgetActual(x, units))}`;
                         const failures = x.failures ?? [];
                         const listed = failures
                             .slice(0, limit)
@@ -91,7 +92,7 @@ export function renderAnalysisHtml(result: AnalysisResult, options: HtmlOptions 
                             listed.push(`and ${e(formatCount(failures.length - limit))} more`);
                         }
                         const detail = listed.length > 0 ? `: ${listed.join(', ')}` : '';
-                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">${e(outcome)}${detail}</span></li>`;
+                        return `<li class="${x.passed ? 'pass' : 'fail'}"><span>${x.passed ? '✔' : '✘'}</span><code>${e(x.rule)}</code><span class="muted">${outcome}${detail}</span></li>`;
                     })
                     .join('')}</ul>`
             )

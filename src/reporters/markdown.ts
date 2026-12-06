@@ -51,7 +51,7 @@ export function renderAnalysisMarkdown(
     const sum = result.summary;
     const out: string[] = [];
     const budgetOutcome = (x: BudgetResult): string => {
-        const words = describeBudget(x, units);
+        const words = describeBudget(x, units, mdCode);
         if (words === null) return formatBudgetActual(x, units);
         const failures = x.failures ?? [];
         if (failures.length === 0) return words;
