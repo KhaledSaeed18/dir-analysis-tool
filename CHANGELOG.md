@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.7.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.6.0...v3.7.0) (2026-12-06)
+
+### Features
+
+* **budgets:** check one folder with <folder>:<rule> ([157fa75](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/157fa758eba729afbc604709f62ab85ad165f9f2))
+
 ## [3.6.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.5.8...v3.6.0) (2026-11-30)
 
 ### Features
