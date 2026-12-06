@@ -121,7 +121,7 @@ async function ask(ctx: Context, confirmOverwrite: boolean): Promise<DatConfig |
                 message: 'Budgets that must hold (comma-separated, leave empty for none)',
                 placeholder: 'size<=500MB, duplicates=0',
                 validate: (value) => {
-                    for (const rule of splitList(value)) {
+                    for (const rule of splitBudgets(value)) {
                         const problem = validateWith(rule, parseBudget);
                         if (problem) return problem;
                     }
@@ -137,7 +137,7 @@ async function ask(ctx: Context, confirmOverwrite: boolean): Promise<DatConfig |
         if (large.trim()) config.largeFiles = large.trim();
         if (duplicates) config.duplicates = true;
         config.top = Number(top.trim() || '10');
-        const rules = splitList(budgets);
+        const rules = splitBudgets(budgets);
         if (rules.length > 0) config.budgets = rules;
         p.outro('Done. Run "dat" to analyze with these settings.');
         return config;
@@ -169,6 +169,32 @@ function splitList(value: string): string[] {
         .split(',')
         .map((item) => item.trim())
         .filter(Boolean);
+}
+
+/**
+ * Budget rules separated by commas. A comma can also group digits (`files<10,000`), so a piece
+ * that isn't a rule on its own joins the one before it when together they make a valid rule.
+ */
+export function splitBudgets(value: string): string[] {
+    const rules: string[] = [];
+    for (const piece of value.split(',')) {
+        const previous = rules.at(-1);
+        if (previous !== undefined && !isBudget(piece.trim()) && isBudget(`${previous},${piece}`)) {
+            rules[rules.length - 1] = `${previous},${piece}`;
+        } else {
+            rules.push(piece.trim());
+        }
+    }
+    return rules.map((rule) => rule.trim()).filter(Boolean);
+}
+
+function isBudget(rule: string): boolean {
+    try {
+        parseBudget(rule);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function validateWith(
