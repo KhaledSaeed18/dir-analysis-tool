@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { DatError, errorCode, errorMessage } from '../errors.ts';
 import { parseSize } from '../format/bytes.ts';
-import { parsePointInTime } from '../format/time.ts';
+import { isRepresentable, parsePointInTime } from '../format/time.ts';
 import type { AnalysisSettings } from '../types.ts';
 import { Excluder } from './exclude.ts';
 import { Scanner, type ScanOptions } from './scanner.ts';
@@ -129,15 +129,19 @@ export function toBytes(value: number | string | undefined | null, name: string)
     }
 }
 
-function toTimestamp(
+/** A date option as epoch milliseconds. Throws a `DatError` for a time that doesn't exist. */
+export function toTimestamp(
     value: Date | number | string | undefined,
     name: string,
     now: number,
     endOfDay: boolean
 ): number | null {
     if (value === undefined) return null;
-    if (value instanceof Date) return value.getTime();
-    if (typeof value === 'number') return value;
+    if (typeof value !== 'string') {
+        const time = Number(value);
+        if (!isRepresentable(time)) throw new DatError(`${name}: Invalid date.`);
+        return time;
+    }
     try {
         return parsePointInTime(value, { now, endOfDay });
     } catch (error) {

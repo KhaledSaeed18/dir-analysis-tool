@@ -1,5 +1,4 @@
 import { DatError, errorMessage } from '../errors.ts';
-import { parsePointInTime } from '../format/time.ts';
 import { TOOL } from '../version.ts';
 import {
     CATEGORIES,
@@ -22,7 +21,7 @@ import {
 } from './budgets.ts';
 import { classify, emptyTypeStats, extensionOf } from './classify.ts';
 import { findDuplicates, type DuplicateCandidate, type DuplicateProgress } from './duplicates.ts';
-import { resolveScan, toBytes, type ScanSettings } from './options.ts';
+import { resolveScan, toBytes, toTimestamp, type ScanSettings } from './options.ts';
 import {
     rollUp,
     Scanner,
@@ -260,16 +259,8 @@ export function resolveFeatures(options: AnalyzeOptions, now: number): Features 
     let staleBefore: number | null = null;
     const stale = options.stale ?? (required.has('stale') ? true : undefined);
     if (stale !== undefined && stale !== false) {
-        if (stale === true) staleBefore = parsePointInTime(DEFAULT_STALE_AGE, { now });
-        else if (stale instanceof Date) staleBefore = stale.getTime();
-        else if (typeof stale === 'number') staleBefore = stale;
-        else {
-            try {
-                staleBefore = parsePointInTime(stale, { now, endOfDay: true });
-            } catch (error) {
-                throw new DatError(`stale: ${errorMessage(error)}`);
-            }
-        }
+        const when = stale === true ? DEFAULT_STALE_AGE : stale;
+        staleBefore = toTimestamp(when, 'stale', now, true);
     }
 
     let tree: Features['tree'] = null;
