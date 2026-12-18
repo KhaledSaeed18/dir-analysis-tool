@@ -36,6 +36,8 @@ export class Prompter {
     #rl: Interface | null = null;
     #waiting: ((line: string | Cancel) => void) | null = null;
     #closed = false;
+    /** True once Ctrl+C ended the questions, rather than the end of the input. */
+    interrupted = false;
 
     constructor(io: CliIO) {
         this.#io = io;
@@ -154,13 +156,18 @@ export class Prompter {
             if (this.#waiting) this.#waiting(line);
             else this.#queued.push(line);
         });
-        rl.on('SIGINT', cancel);
+        const interrupt = (): void => {
+            this.interrupted = true;
+            cancel();
+        };
+        // A terminal in raw mode delivers Ctrl+C here as a key, not to the process as a signal.
+        rl.on('SIGINT', interrupt);
         rl.on('close', () => {
             // Buffered answers given before the question still count; anything after is cancelled.
             if (this.#queued.length === 0) cancel();
             else this.#closed = true;
         });
-        this.#io.signal?.addEventListener('abort', cancel, { once: true });
+        this.#io.signal?.addEventListener('abort', interrupt, { once: true });
         this.#rl = rl;
         return rl;
     }
