@@ -40,9 +40,9 @@ dir-analysis-tool reads directories that may hold files from anyone: downloads, 
 
 - **Output injection.** A file or folder name reaching your terminal or a report unescaped. Names are escaped in every format: control characters and bidirectional overrides in the terminal and Markdown, HTML escaping in the HTML report, JSON escaping, and CSV cells that a spreadsheet could run as formulas are neutralized. A name that gets through, for example to move the cursor, change the window title, run script in the HTML report or a formula in a spreadsheet, is a vulnerability.
 - **The HTML report.** It is one self-contained file whose Content-Security-Policy blocks every network request. A report that loads anything from the network, or runs script that came from the scanned tree, is a vulnerability.
-- **Writing or changing files.** `dat` writes only the report files you ask for (`--output`, `--html`, `--csv`) and the config file `dat init` creates. It never deletes or modifies scanned files. Anything else it writes is a vulnerability.
-- **Escaping the scan.** Following a symbolic link out of the scanned directory without `--follow-symlinks`, or reading the contents of scanned files other than `.gitignore` and config files, except for `--duplicates` and `compare --content`.
-- **Resource exhaustion from crafted input.** A file name, `.gitignore` pattern or directory shape that makes a scan hang or use unbounded memory, beyond what the README's FAQ describes.
+- **Writing or changing files.** `dat` writes only the report files you ask for (`--output`, `--html`, `--csv`, `--save-baseline`) and the config file `dat init` creates. It never deletes or modifies scanned files. Anything else it writes is a vulnerability.
+- **Escaping the scan.** Following a symbolic link out of the scanned directory without `--follow-symlinks`, or reading the contents of scanned files other than `.gitignore` and config files, except for `--duplicates`, `compare --content`, and a baseline file you pass to `dat compare`.
+- **Resource exhaustion from crafted input.** A file name, `.gitignore` pattern, baseline file or directory shape that makes a scan hang or use unbounded memory, beyond what the README's FAQ describes.
 - **The release pipeline.** Anything that could let someone other than the maintainer publish a version to npm.
 
 **Out of scope:**
