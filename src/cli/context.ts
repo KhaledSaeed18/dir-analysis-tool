@@ -136,5 +136,6 @@ async function writable(path: string): Promise<boolean> {
 function exampleName(what: string): string {
     if (what.includes('HTML')) return 'report.html';
     if (what.includes('CSV')) return 'report.csv';
+    if (what.includes('baseline')) return 'baseline.json';
     return 'report.txt';
 }

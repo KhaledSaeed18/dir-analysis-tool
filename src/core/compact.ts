@@ -1,5 +1,6 @@
 import type {
     AnalysisResult,
+    BaselineComparison,
     CompactInfo,
     CompactList,
     ComparisonCompactList,
@@ -129,6 +130,29 @@ export function compactComparison(
     };
     info.truncated = Object.keys(omitted).length > 0;
     return out;
+}
+
+/**
+ * Bounds `extensions` in a comparison of baselines to `limit` items, as
+ * {@link compactComparison} does for file lists. Returns a new result.
+ */
+export function compactBaselineComparison(
+    result: BaselineComparison,
+    options: CompactOptions
+): BaselineComparison {
+    const limit = checkLimit(options.limit);
+    const total = result.extensions.length + (result.compact?.omitted.extensions ?? 0);
+    const extensions = result.extensions.slice(0, limit);
+    const omitted = total - extensions.length;
+    return {
+        ...result,
+        extensions,
+        compact: {
+            limit,
+            truncated: omitted > 0,
+            omitted: omitted > 0 ? { extensions: omitted } : {},
+        },
+    };
 }
 
 function checkLimit(limit: number): number {

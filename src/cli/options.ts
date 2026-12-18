@@ -243,11 +243,18 @@ export function addCompactOption(command: Command): Command {
     );
 }
 
-/** Legacy file outputs kept from v2: they write a file in addition to the normal output. */
+/** Files written in addition to the normal output. */
 export function addFileReportOptions(command: Command): Command {
     return command
         .addOption(option('--html [file]', 'also write a self-contained HTML report', OUTPUT_GROUP))
-        .addOption(option('--csv [file]', 'also write a CSV export', OUTPUT_GROUP));
+        .addOption(option('--csv [file]', 'also write a CSV export', OUTPUT_GROUP))
+        .addOption(
+            option(
+                '--save-baseline <file>',
+                'also save the totals as a baseline, for dat compare <file> <directory> later',
+                OUTPUT_GROUP
+            )
+        );
 }
 
 /** Option values the user actually typed, so config values are only overridden explicitly. */
@@ -315,6 +322,30 @@ export function resolveScanSettings(cli: Record<string, unknown>, config: DatCon
     };
 }
 
+const SCAN_FLAGS: Readonly<Record<string, string>> = {
+    exclude: '--exclude',
+    all: '--all',
+    defaultExcludes: '--default-excludes',
+    gitignore: '--gitignore',
+    maxDepth: '--max-depth',
+    recursive: '--no-recursive',
+    followSymlinks: '--follow-symlinks',
+    countHardlinks: '--count-hardlinks',
+    minSize: '--min-size',
+    maxSize: '--max-size',
+    newerThan: '--newer-than',
+    olderThan: '--older-than',
+    dateFrom: '--date-from',
+    dateTo: '--date-to',
+};
+
+/** The given flags that change which files are scanned, by name. */
+export function scanFlagsIn(cli: Record<string, unknown>): string[] {
+    return Object.entries(SCAN_FLAGS)
+        .filter(([key]) => cli[key] !== undefined)
+        .map(([, flag]) => flag);
+}
+
 /** Merges config values with explicit CLI flags into full analysis options. */
 export function resolveAnalyzeOptions(
     cli: Record<string, unknown>,
@@ -351,6 +382,8 @@ export interface DisplaySettings {
     extensions: boolean;
     html: string | true | undefined;
     csv: string | true | undefined;
+    /** File to save the totals to (`--save-baseline`, analyze only). */
+    baseline: string | undefined;
     /** Bounded one-line JSON (`--compact`, analyze and compare). */
     compact: boolean;
 }
@@ -374,5 +407,6 @@ export function resolveDisplay(cli: Record<string, unknown>, config: DatConfig):
         extensions: read.boolean(cli['extensions']) ?? config.extensions ?? false,
         html: read.flag(cli['html']),
         csv: read.flag(cli['csv']),
+        baseline: read.string(cli['saveBaseline']),
     };
 }

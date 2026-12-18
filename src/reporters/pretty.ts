@@ -21,9 +21,13 @@ import {
 import {
     CATEGORIES,
     type AnalysisResult,
+    type BaselineComparison,
+    type BaselineSide,
     type Category,
     type ComparisonResult,
     type FileEntry,
+    type SizeStat,
+    type Summary,
     type TreeNode,
 } from '../types.ts';
 
@@ -82,6 +86,19 @@ class Renderer {
     heading(text: string, detail?: string): void {
         this.lines.push('');
         this.lines.push(` ${this.s.bold(text)}${detail ? `  ${this.s.dim(detail)}` : ''}`);
+    }
+
+    /** A size change: green for growth, red for a reduction. */
+    signed(n: number): string {
+        if (n === 0) return this.s.dim('±0');
+        return n > 0 ? this.s.green(`+${this.bytes(n)}`) : this.s.red(this.bytes(n));
+    }
+
+    signedCount(n: number): string {
+        if (n === 0) return this.s.dim('±0');
+        return n > 0
+            ? this.s.green(`+${formatCount(n)}`)
+            : this.s.red(`-${formatCount(Math.abs(n))}`);
     }
 
     line(text = ''): void {
@@ -347,6 +364,63 @@ function renderTree(r: Renderer, root: TreeNode): void {
     walk(root, '', true, true);
 }
 
+const column = (text: string): string => padStartVisible(text, 12);
+
+function renderOverview(
+    r: Renderer,
+    left: Summary,
+    right: Summary,
+    delta: ComparisonResult['delta']
+): void {
+    const { s } = r;
+    const row = (label: string, l: string, rt: string, change: string): void =>
+        r.line(`   ${padEndVisible(label, 10)}${column(l)}${column(rt)}  ${change}`);
+    r.heading('Overview');
+    row('', s.dim('left'), s.dim('right'), s.dim('change'));
+    row(
+        'Size',
+        r.bytes(left.bytes),
+        r.bytes(right.bytes),
+        r.signed(delta.bytes) + percentChange(r, left.bytes, right.bytes)
+    );
+    row('On disk', r.bytes(left.diskBytes), r.bytes(right.diskBytes), r.signed(delta.diskBytes));
+    row('Files', formatCount(left.files), formatCount(right.files), r.signedCount(delta.files));
+    row(
+        'Folders',
+        formatCount(left.directories),
+        formatCount(right.directories),
+        r.signedCount(delta.directories)
+    );
+}
+
+function percentChange(r: Renderer, left: number, right: number): string {
+    if (left === 0 || left === right) return '';
+    const value = ((right - left) / left) * 100;
+    return r.s.dim(
+        ` (${value > 0 ? '+' : ''}${Math.abs(value) < 0.1 ? value.toFixed(2) : value.toFixed(1)}%)`
+    );
+}
+
+/** One row of a breakdown: both sizes, the size change, and the change in file count. */
+function changeRow(r: Renderer, label: string, left: SizeStat, right: SizeStat): void {
+    const files = right.files - left.files;
+    r.line(
+        `   ${label}${column(r.bytes(left.bytes))}${column(r.bytes(right.bytes))}  ${r.signed(right.bytes - left.bytes)}  ${r.s.dim(`${r.signedCount(files)} ${Math.abs(files) === 1 ? 'file' : 'files'}`)}`
+    );
+}
+
+function renderTypeChanges(r: Renderer, sides: (c: Category) => [SizeStat, SizeStat]): void {
+    const changed = CATEGORIES.filter((c) => {
+        const [left, right] = sides(c);
+        return left.bytes !== right.bytes || left.files !== right.files;
+    });
+    if (changed.length === 0) return;
+    r.heading('By type');
+    for (const c of changed) {
+        changeRow(r, padEndVisible(CATEGORY_LABELS[c], 10), ...sides(c));
+    }
+}
+
 /** Renders a directory comparison for a terminal. */
 export function renderComparison(result: ComparisonResult, options: PrettyOptions = {}): string {
     const r = new Renderer(options);
@@ -357,58 +431,15 @@ export function renderComparison(result: ComparisonResult, options: PrettyOption
         limit === 0
             ? r.more(0, total, `${total === 1 ? 'file' : 'files'} not listed (--top 0)`)
             : r.more(shown, total);
-    const signed = (n: number): string =>
-        n > 0 ? s.green(`+${r.bytes(n)}`) : n < 0 ? s.red(r.bytes(n)) : s.dim('±0');
-    const signedCount = (n: number): string =>
-        n > 0 ? s.green(`+${formatCount(n)}`) : n < 0 ? s.red(`-${formatCount(-n)}`) : s.dim('±0');
-    const pct = (left: number, right: number): string => {
-        if (left === 0 || left === right) return '';
-        const value = ((right - left) / left) * 100;
-        return s.dim(
-            ` (${value > 0 ? '+' : ''}${Math.abs(value) < 0.1 && value !== 0 ? value.toFixed(2) : value.toFixed(1)}%)`
-        );
-    };
+    const signed = (n: number): string => r.signed(n);
 
     r.line(` ${s.bold(s.blue('dat compare'))}  ${s.dim(formatElapsed(result.durationMs))}`);
     r.line('');
     r.line(`   ${s.dim('left ')}  ${fitPath(result.left.root, r.room(12))}`);
     r.line(`   ${s.dim('right')}  ${fitPath(result.right.root, r.room(12))}`);
 
-    const col = (text: string): string => padStartVisible(text, 12);
-    r.heading('Overview');
-    r.line(
-        `   ${padEndVisible('', 10)}${col(s.dim('left'))}${col(s.dim('right'))}  ${s.dim('change')}`
-    );
-    const L = result.left.summary;
-    const R = result.right.summary;
-    r.line(
-        `   ${padEndVisible('Size', 10)}${col(r.bytes(L.bytes))}${col(r.bytes(R.bytes))}  ${signed(result.delta.bytes)}${pct(L.bytes, R.bytes)}`
-    );
-    r.line(
-        `   ${padEndVisible('On disk', 10)}${col(r.bytes(L.diskBytes))}${col(r.bytes(R.diskBytes))}  ${signed(result.delta.diskBytes)}`
-    );
-    r.line(
-        `   ${padEndVisible('Files', 10)}${col(formatCount(L.files))}${col(formatCount(R.files))}  ${signedCount(result.delta.files)}`
-    );
-    r.line(
-        `   ${padEndVisible('Folders', 10)}${col(formatCount(L.directories))}${col(formatCount(R.directories))}  ${signedCount(result.delta.directories)}`
-    );
-
-    const changedTypes = CATEGORIES.filter(
-        (c) =>
-            result.left.types[c].bytes !== result.right.types[c].bytes ||
-            result.left.types[c].files !== result.right.types[c].files
-    );
-    if (changedTypes.length > 0) {
-        r.heading('By type');
-        for (const c of changedTypes) {
-            const l = result.left.types[c];
-            const rt = result.right.types[c];
-            r.line(
-                `   ${padEndVisible(CATEGORY_LABELS[c], 10)}${col(r.bytes(l.bytes))}${col(r.bytes(rt.bytes))}  ${signed(rt.bytes - l.bytes)}  ${s.dim(`${signedCount(rt.files - l.files)} ${Math.abs(rt.files - l.files) === 1 ? 'file' : 'files'}`)}`
-            );
-        }
-    }
+    renderOverview(r, result.left.summary, result.right.summary, result.delta);
+    renderTypeChanges(r, (c) => [result.left.types[c], result.right.types[c]]);
 
     const fileSection = (title: string, list: ComparisonResult['added'], mark: string): void => {
         if (list.count === 0) return;
@@ -449,6 +480,84 @@ export function renderComparison(result: ComparisonResult, options: PrettyOption
     const identical = result.added.count + result.removed.count + result.changed.count === 0;
     r.line(
         ` ${identical ? s.green('No differences.') : s.dim(`${plural(result.unchanged, 'file')} unchanged`)} ${s.dim(`(compared by ${result.mode === 'content' ? 'size and content' : 'size'})`)}`
+    );
+    r.line('');
+    return r.lines.join('\n');
+}
+
+/** When a side was measured and by which version: `2026-12-06 14:00 UTC, dat 3.11.0`. */
+export function describeBaselineSide(side: BaselineSide): string {
+    const time = side.createdAt.slice(0, 16).replace('T', ' ');
+    return `${time} UTC, dat ${escapeControl(side.tool.version)}`;
+}
+
+/** What makes a comparison of baselines less than exact, one sentence each. */
+export function baselineCaveats(result: BaselineComparison): string[] {
+    const caveats: string[] = [];
+    if (result.settingsChanged.length > 0) {
+        caveats.push(
+            `Not like for like: the sides were scanned with different settings (${result.settingsChanged.join(', ')}).`
+        );
+    }
+    for (const key of ['left', 'right'] as const) {
+        const { errors } = result[key].summary;
+        if (errors > 0) {
+            caveats.push(`The ${key} side leaves out ${plural(errors, 'unreadable path')}.`);
+        }
+    }
+    return caveats;
+}
+
+/** Renders a comparison of baselines for a terminal. */
+export function renderBaselineComparison(
+    result: BaselineComparison,
+    options: PrettyOptions = {}
+): string {
+    const r = new Renderer(options);
+    const { s } = r;
+    const limit = Math.max(0, options.limit ?? 10);
+
+    r.line(` ${s.bold(s.blue('dat compare'))}  ${s.dim('totals only')}`);
+    r.line('');
+    for (const key of ['left', 'right'] as const) {
+        const detail = describeBaselineSide(result[key]);
+        r.line(
+            `   ${s.dim(key.padEnd(5))}  ${fitPath(result[key].name, r.room(14 + detail.length))}  ${s.dim(detail)}`
+        );
+    }
+    const caveats = baselineCaveats(result);
+    if (caveats.length > 0) r.line('');
+    for (const caveat of caveats) r.line(`   ${s.yellow('!')} ${caveat}`);
+
+    renderOverview(r, result.left.summary, result.right.summary, result.delta);
+    renderTypeChanges(r, (c) => {
+        const d = result.types[c];
+        return [
+            { files: d.leftFiles, bytes: d.leftBytes },
+            { files: d.rightFiles, bytes: d.rightBytes },
+        ];
+    });
+
+    const total = result.extensions.length + (result.compact?.omitted.extensions ?? 0);
+    if (total > 0) {
+        r.heading('By extension', `${plural(total, 'extension')} changed`);
+        const shown = result.extensions.slice(0, limit);
+        for (const e of shown) {
+            const label = e.extension === '' ? s.dim('(none)') : fitPath(e.extension, 12);
+            changeRow(
+                r,
+                padEndVisible(label, 12),
+                { files: e.leftFiles, bytes: e.leftBytes },
+                { files: e.rightFiles, bytes: e.rightBytes }
+            );
+        }
+        r.more(shown.length, total, limit === 0 ? 'not listed (--top 0)' : 'more');
+    }
+
+    r.line('');
+    const same = total === 0 && Object.values(result.delta).every((n) => n === 0);
+    r.line(
+        ` ${same ? s.green('Same totals.') : s.dim('Net changes.')} ${s.dim("A baseline doesn't list files, so which ones changed isn't known.")}`
     );
     r.line('');
     return r.lines.join('\n');

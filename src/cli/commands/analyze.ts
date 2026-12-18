@@ -10,6 +10,7 @@ import { escapeControl, stringifyJson } from '../../format/text.ts';
 import { joinRelative } from '../../core/paths.ts';
 import type { Context } from '../context.ts';
 import { ExitCode, terminalWidth } from '../io.ts';
+import { saveBaseline } from '../baselines.ts';
 import {
     addCompactOption,
     addFileReportOptions,
@@ -38,6 +39,7 @@ Examples:
   $ dat . --json | jq '.largestFiles[0]'
   $ dat . -d --compact                   bounded one-line JSON for scripts and agents
   $ dat . --html report.html             self-contained HTML report
+  $ dat dist --save-baseline base.json   save the totals; later: dat compare base.json dist
 `;
 
 export function registerAnalyze(program: Command, ctx: Context): void {
@@ -93,7 +95,7 @@ export async function runAnalysis(
 function outputFiles(
     ctx: Context,
     display: DisplaySettings
-): { html?: string; csv?: string; output?: string } {
+): { html?: string; csv?: string; baseline?: string; output?: string } {
     const today = new Date().toISOString().slice(0, 10);
     // HTML in a terminal is noise: write it to a file instead.
     const output =
@@ -108,6 +110,7 @@ function outputFiles(
         ...(display.csv
             ? { csv: display.csv === true ? 'directory-analysis.csv' : display.csv }
             : {}),
+        ...(display.baseline === undefined ? {} : { baseline: display.baseline }),
         ...(output ? { output } : {}),
     };
 }
@@ -117,6 +120,7 @@ export async function checkOutputs(ctx: Context, display: DisplaySettings): Prom
     const files = outputFiles(ctx, display);
     if (files.html) await ctx.checkOutput(files.html, 'the HTML report');
     if (files.csv) await ctx.checkOutput(files.csv, 'the CSV export');
+    if (files.baseline !== undefined) await ctx.checkOutput(files.baseline, 'the baseline');
     if (files.output) await ctx.checkOutput(files.output);
 }
 
@@ -141,6 +145,9 @@ export async function emit(
     if (files.csv) {
         const file = await ctx.writeFile(files.csv, renderAnalysisCsv(result), 'the CSV export');
         ctx.info(`${ctx.err.green('✔')} CSV written to ${ctx.displayPath(file)}`, display.quiet);
+    }
+    if (files.baseline !== undefined) {
+        await saveBaseline(ctx, files.baseline, result, display.quiet);
     }
     const output = files.output;
 

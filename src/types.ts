@@ -299,4 +299,75 @@ export interface ComparisonResult {
     compact?: CompactInfo<ComparisonCompactList>;
 }
 
+/**
+ * The totals of one scan, saved to compare with later (`--save-baseline`,
+ * `createBaseline`). It holds no file or folder names besides `name`, and no
+ * absolute path, so it can be committed.
+ */
+export interface Baseline {
+    /** Version of this file format, independent of the report's `schemaVersion`. */
+    baselineVersion: 1;
+    /** What wrote the file. */
+    tool: ToolInfo;
+    /** When the scan started, ISO 8601. */
+    createdAt: string;
+    /** Name of the scanned folder, without the folders above it. */
+    name: string;
+    /** The scan settings in effect. A comparison scans the other side with the same ones. */
+    settings: AnalysisSettings;
+    summary: Summary;
+    types: Record<Category, SizeStat>;
+    /** Every extension, largest first. */
+    extensions: ExtensionStat[];
+}
+
+/** One side of a {@link BaselineComparison}: a baseline without its breakdowns. */
+export type BaselineSide = Pick<Baseline, 'tool' | 'createdAt' | 'name' | 'settings' | 'summary'>;
+
+/** File counts and sizes on both sides. The differences are net. */
+export interface StatDelta {
+    leftFiles: number;
+    rightFiles: number;
+    /** `rightFiles - leftFiles`. */
+    filesDelta: number;
+    leftBytes: number;
+    rightBytes: number;
+    /** `rightBytes - leftBytes`. */
+    delta: number;
+}
+
+export interface ExtensionDelta extends StatDelta {
+    /** Lowercased extension including the dot, or `""` for files without one. */
+    extension: string;
+}
+
+/** Lists that a compact baseline comparison can cut. */
+export type BaselineCompactList = 'extensions';
+
+/**
+ * Two sets of totals compared (`compare` with a baseline, `compareBaselines`).
+ * Unlike a {@link ComparisonResult} it can't say which files were added,
+ * removed, or changed: every difference is a net one.
+ */
+export interface BaselineComparison {
+    schemaVersion: 3;
+    tool: ToolInfo;
+    /** Always `"summary"`; a comparison of two directories has `"size"` or `"content"`. */
+    mode: 'summary';
+    left: BaselineSide;
+    right: BaselineSide;
+    /**
+     * Scan settings that differ between the sides, so part of the change may come from what was
+     * counted. Empty when a folder is compared with a baseline, which reuses its settings.
+     */
+    settingsChanged: Array<keyof AnalysisSettings>;
+    delta: { bytes: number; diskBytes: number; files: number; directories: number };
+    /** Every category is always present. */
+    types: Record<Category, StatDelta>;
+    /** Every extension whose file count or size differs, largest absolute size change first. */
+    extensions: ExtensionDelta[];
+    /** Present only in compact output: what was cut. */
+    compact?: CompactInfo<BaselineCompactList>;
+}
+
 export type { ByteUnits };

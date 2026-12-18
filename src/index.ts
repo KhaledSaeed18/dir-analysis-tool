@@ -14,7 +14,15 @@
 
 export { analyze, DEFAULT_LARGE_FILE_THRESHOLD, DEFAULT_STALE_AGE } from './core/analyze.ts';
 export type { AnalyzeOptions, AnalysisProgress } from './core/analyze.ts';
-export { compactAnalysis, compactComparison } from './core/compact.ts';
+export {
+    BASELINE_VERSION,
+    baselineScanSettings,
+    compareBaselines,
+    createBaseline,
+    loadBaseline,
+    parseBaseline,
+} from './core/baseline.ts';
+export { compactAnalysis, compactBaselineComparison, compactComparison } from './core/compact.ts';
 export type { CompactOptions } from './core/compact.ts';
 export { compare } from './core/compare.ts';
 export type { CompareOptions } from './core/compare.ts';
@@ -51,10 +59,18 @@ export type { DatConfig } from './config/schema.ts';
 export { formatBytes, parseSize } from './format/bytes.ts';
 export type { ByteUnits } from './format/bytes.ts';
 export { parseDuration, parsePointInTime } from './format/time.ts';
-export { renderAnalysis, renderComparison } from './reporters/pretty.ts';
+export { renderAnalysis, renderBaselineComparison, renderComparison } from './reporters/pretty.ts';
 export type { PrettyOptions } from './reporters/pretty.ts';
-export { renderAnalysisMarkdown, renderComparisonMarkdown } from './reporters/markdown.ts';
-export { renderAnalysisCsv, renderComparisonCsv } from './reporters/csv.ts';
+export {
+    renderAnalysisMarkdown,
+    renderBaselineComparisonMarkdown,
+    renderComparisonMarkdown,
+} from './reporters/markdown.ts';
+export {
+    renderAnalysisCsv,
+    renderBaselineComparisonCsv,
+    renderComparisonCsv,
+} from './reporters/csv.ts';
 export { renderAnalysisHtml } from './reporters/html.ts';
 export { renderPathExplanation, renderSkipsExplanation } from './reporters/explain.ts';
 export type { ExplainRenderOptions } from './reporters/explain.ts';
