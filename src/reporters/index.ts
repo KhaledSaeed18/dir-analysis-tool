@@ -1,11 +1,15 @@
 import type { ByteUnits } from '../format/bytes.ts';
 import type { Style } from '../format/style.ts';
 import { stringifyJson } from '../format/text.ts';
-import type { AnalysisResult, ComparisonResult } from '../types.ts';
-import { renderAnalysisCsv, renderComparisonCsv } from './csv.ts';
+import type { AnalysisResult, BaselineComparison, ComparisonResult } from '../types.ts';
+import { renderAnalysisCsv, renderBaselineComparisonCsv, renderComparisonCsv } from './csv.ts';
 import { renderAnalysisHtml } from './html.ts';
-import { renderAnalysisMarkdown, renderComparisonMarkdown } from './markdown.ts';
-import { renderAnalysis, renderComparison } from './pretty.ts';
+import {
+    renderAnalysisMarkdown,
+    renderBaselineComparisonMarkdown,
+    renderComparisonMarkdown,
+} from './markdown.ts';
+import { renderAnalysis, renderBaselineComparison, renderComparison } from './pretty.ts';
 
 export const FORMATS = ['pretty', 'json', 'markdown', 'csv', 'html'] as const;
 export type Format = (typeof FORMATS)[number];
@@ -53,10 +57,33 @@ export function renderComparisonAs(
         case 'csv':
             return renderComparisonCsv(result);
         case 'html':
-            throw new RangeError(
-                'HTML output is not available for compare; use pretty, json, markdown, or csv.'
-            );
+            throw noComparisonHtml();
     }
+}
+
+export function renderBaselineComparisonAs(
+    format: Format,
+    result: BaselineComparison,
+    options: RenderOptions
+): string {
+    switch (format) {
+        case 'pretty':
+            return renderBaselineComparison(result, options);
+        case 'json':
+            return `${stringifyJson(result, 2)}\n`;
+        case 'markdown':
+            return renderBaselineComparisonMarkdown(result, options);
+        case 'csv':
+            return renderBaselineComparisonCsv(result);
+        case 'html':
+            throw noComparisonHtml();
+    }
+}
+
+function noComparisonHtml(): RangeError {
+    return new RangeError(
+        'HTML output is not available for compare; use pretty, json, markdown, or csv.'
+    );
 }
 
 /** File extension conventionally used for each format. */

@@ -2,13 +2,19 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://unpkg.com/dir-analysis-tool@3/report.schema.json",
     "title": "dir-analysis-tool JSON reports",
-    "description": "Output of dat --json and dat --compact (schemaVersion 3), dat compare --json and --compact (schemaVersion 3) and dat explain --json (explainVersion 1). The library returns the same shapes. Within 3.x, fields are only added, never removed, renamed or retyped.",
+    "description": "Output of dat --json and dat --compact (schemaVersion 3), dat compare --json and --compact (schemaVersion 3, also with a saved baseline), files from dat --save-baseline (baselineVersion 1) and dat explain --json (explainVersion 1). The library returns the same shapes. Within 3.x, fields are only added, never removed, renamed or retyped.",
     "anyOf": [
         {
             "$ref": "#/$defs/analysis"
         },
         {
             "$ref": "#/$defs/comparison"
+        },
+        {
+            "$ref": "#/$defs/baseline"
+        },
+        {
+            "$ref": "#/$defs/baselineComparison"
         },
         {
             "$ref": "#/$defs/pathExplanation"
@@ -874,7 +880,7 @@
                     "minimum": 0
                 },
                 "directories": {
-                    "description": "At most --top folders with the largest size change; none with --top 0.",
+                    "description": "Directories with the largest size change, largest absolute change first.",
                     "type": "array",
                     "items": {
                         "type": "object",
@@ -895,11 +901,302 @@
                                 "type": "integer"
                             }
                         }
-                    },
-                    "description": "Directories with the largest size change, largest absolute change first."
+                    }
                 },
                 "compact": {
                     "$ref": "#/$defs/comparisonCompact"
+                }
+            }
+        },
+        "statDelta": {
+            "type": "object",
+            "description": "File counts and sizes on both sides; the differences are net.",
+            "required": [
+                "leftFiles",
+                "rightFiles",
+                "filesDelta",
+                "leftBytes",
+                "rightBytes",
+                "delta"
+            ],
+            "properties": {
+                "leftFiles": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "rightFiles": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "filesDelta": {
+                    "type": "integer"
+                },
+                "leftBytes": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "rightBytes": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "delta": {
+                    "type": "integer",
+                    "description": "rightBytes - leftBytes."
+                }
+            }
+        },
+        "baseline": {
+            "type": "object",
+            "description": "A file written by dat --save-baseline: the totals of one scan, without any path.",
+            "required": [
+                "baselineVersion",
+                "tool",
+                "createdAt",
+                "name",
+                "settings",
+                "summary",
+                "types",
+                "extensions"
+            ],
+            "properties": {
+                "baselineVersion": {
+                    "const": 1
+                },
+                "tool": {
+                    "$ref": "#/$defs/toolInfo"
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When the scan started."
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Name of the scanned folder, without the folders above it."
+                },
+                "settings": {
+                    "$ref": "#/$defs/settings"
+                },
+                "summary": {
+                    "$ref": "#/$defs/summary"
+                },
+                "types": {
+                    "$ref": "#/$defs/types"
+                },
+                "extensions": {
+                    "type": "array",
+                    "description": "Every extension, largest first.",
+                    "items": {
+                        "$ref": "#/$defs/extensionStat"
+                    }
+                }
+            }
+        },
+        "baselineSide": {
+            "type": "object",
+            "description": "One side of a comparison of baselines.",
+            "required": ["tool", "createdAt", "name", "settings", "summary"],
+            "properties": {
+                "tool": {
+                    "$ref": "#/$defs/toolInfo"
+                },
+                "createdAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When the scan started."
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Name of the scanned folder, without the folders above it."
+                },
+                "settings": {
+                    "$ref": "#/$defs/settings"
+                },
+                "summary": {
+                    "$ref": "#/$defs/summary"
+                }
+            }
+        },
+        "baselineComparison": {
+            "type": "object",
+            "description": "dat compare --json with a saved baseline on either side: totals only, so it can't say which files were added, removed or changed.",
+            "required": [
+                "schemaVersion",
+                "tool",
+                "mode",
+                "left",
+                "right",
+                "settingsChanged",
+                "delta",
+                "types",
+                "extensions"
+            ],
+            "properties": {
+                "schemaVersion": {
+                    "const": 3
+                },
+                "tool": {
+                    "$ref": "#/$defs/toolInfo"
+                },
+                "mode": {
+                    "const": "summary"
+                },
+                "left": {
+                    "$ref": "#/$defs/baselineSide"
+                },
+                "right": {
+                    "$ref": "#/$defs/baselineSide"
+                },
+                "settingsChanged": {
+                    "type": "array",
+                    "description": "Scan settings that differ between the sides, so part of the change may come from what was counted.",
+                    "items": {
+                        "enum": [
+                            "exclude",
+                            "defaultExcludes",
+                            "gitignore",
+                            "maxDepth",
+                            "followSymlinks",
+                            "countHardlinks",
+                            "minSize",
+                            "maxSize",
+                            "modifiedAfter",
+                            "modifiedBefore"
+                        ]
+                    }
+                },
+                "delta": {
+                    "type": "object",
+                    "required": ["bytes", "diskBytes", "files", "directories"],
+                    "properties": {
+                        "bytes": {
+                            "type": "integer"
+                        },
+                        "diskBytes": {
+                            "type": "integer"
+                        },
+                        "files": {
+                            "type": "integer"
+                        },
+                        "directories": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "types": {
+                    "type": "object",
+                    "description": "Every category is always present.",
+                    "required": [
+                        "code",
+                        "documents",
+                        "images",
+                        "videos",
+                        "audio",
+                        "archives",
+                        "fonts",
+                        "data",
+                        "other"
+                    ],
+                    "properties": {
+                        "code": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "documents": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "images": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "videos": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "audio": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "archives": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "fonts": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "data": {
+                            "$ref": "#/$defs/statDelta"
+                        },
+                        "other": {
+                            "$ref": "#/$defs/statDelta"
+                        }
+                    }
+                },
+                "extensions": {
+                    "type": "array",
+                    "description": "Every extension whose file count or size differs, largest absolute size change first; compact output cuts it to the limit.",
+                    "items": {
+                        "type": "object",
+                        "required": [
+                            "extension",
+                            "leftFiles",
+                            "rightFiles",
+                            "filesDelta",
+                            "leftBytes",
+                            "rightBytes",
+                            "delta"
+                        ],
+                        "properties": {
+                            "extension": {
+                                "type": "string",
+                                "description": "Lowercased extension including the dot, or an empty string for files without one."
+                            },
+                            "leftFiles": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "rightFiles": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "filesDelta": {
+                                "type": "integer"
+                            },
+                            "leftBytes": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "rightBytes": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "delta": {
+                                "type": "integer",
+                                "description": "rightBytes - leftBytes."
+                            }
+                        }
+                    }
+                },
+                "compact": {
+                    "type": "object",
+                    "description": "Present only in compact output (compare --compact): what was cut.",
+                    "required": ["limit", "truncated", "omitted"],
+                    "properties": {
+                        "limit": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Maximum number of items kept in each list."
+                        },
+                        "truncated": {
+                            "type": "boolean",
+                            "description": "Whether any list was cut."
+                        },
+                        "omitted": {
+                            "type": "object",
+                            "required": [],
+                            "properties": {
+                                "extensions": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },

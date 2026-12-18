@@ -23,7 +23,13 @@ export const REPORT_SCHEMA: ReportSchema = JSON.parse(
 ) as ReportSchema;
 
 /** The kinds of report, named by their entry in `$defs`. */
-export type ReportKind = 'analysis' | 'comparison' | 'pathExplanation' | 'skipsExplanation';
+export type ReportKind =
+    | 'analysis'
+    | 'comparison'
+    | 'baseline'
+    | 'baselineComparison'
+    | 'pathExplanation'
+    | 'skipsExplanation';
 
 const ajv = new Ajv2020({
     strict: true,
@@ -40,6 +46,8 @@ export function reportKind(value: Record<string, unknown>): ReportKind {
     if ('explainVersion' in value) {
         return 'decision' in value ? 'pathExplanation' : 'skipsExplanation';
     }
+    if ('baselineVersion' in value) return 'baseline';
+    if (value['mode'] === 'summary') return 'baselineComparison';
     return 'mode' in value ? 'comparison' : 'analysis';
 }
 

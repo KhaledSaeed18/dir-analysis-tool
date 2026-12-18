@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../../src/core/analyze.ts';
+import { BASELINE_VERSION } from '../../src/core/baseline.ts';
 import { BUDGET_METRICS } from '../../src/core/budgets.ts';
 import { compactAnalysis } from '../../src/core/compact.ts';
 import { compare } from '../../src/core/compare.ts';
@@ -53,6 +54,12 @@ describe('report.schema.json', () => {
         });
         expect(REPORT_SCHEMA.$defs['comparison']?.properties?.['schemaVersion']).toEqual({
             const: 3,
+        });
+        expect(REPORT_SCHEMA.$defs['baselineComparison']?.properties?.['schemaVersion']).toEqual({
+            const: 3,
+        });
+        expect(REPORT_SCHEMA.$defs['baseline']?.properties?.['baselineVersion']).toEqual({
+            const: BASELINE_VERSION,
         });
         for (const kind of ['pathExplanation', 'skipsExplanation']) {
             expect(REPORT_SCHEMA.$defs[kind]?.properties?.['explainVersion']).toEqual({

@@ -1,5 +1,11 @@
 import { escapeControlKeepingWhitespace } from '../format/text.ts';
-import { CATEGORIES, type AnalysisResult, type ComparisonResult } from '../types.ts';
+import {
+    CATEGORIES,
+    type AnalysisResult,
+    type BaselineComparison,
+    type ComparisonResult,
+    type StatDelta,
+} from '../types.ts';
 
 /**
  * Quotes a CSV cell when needed (RFC 4180) and neutralizes spreadsheet
@@ -71,4 +77,54 @@ export function renderComparisonCsv(result: ComparisonResult): string {
         rows.push(['changed', c.path, c.leftBytes, c.rightBytes, c.delta]);
     }
     return csv(['change', 'path', 'left_bytes', 'right_bytes', 'delta'], rows);
+}
+
+/**
+ * Flattens a comparison of baselines: one `summary` row, one `type` row per
+ * category, one `extension` row per changed extension, and one `settings-changed`
+ * row per scan setting that differs.
+ */
+export function renderBaselineComparisonCsv(result: BaselineComparison): string {
+    const row = (section: string, item: string, d: StatDelta): Array<string | number | null> => [
+        section,
+        item,
+        d.leftBytes,
+        d.rightBytes,
+        d.delta,
+        d.leftFiles,
+        d.rightFiles,
+        d.filesDelta,
+    ];
+    const left = result.left.summary;
+    const right = result.right.summary;
+    const rows = [
+        row('summary', result.right.name, {
+            leftBytes: left.bytes,
+            rightBytes: right.bytes,
+            delta: result.delta.bytes,
+            leftFiles: left.files,
+            rightFiles: right.files,
+            filesDelta: result.delta.files,
+        }),
+        ...CATEGORIES.map((c) => row('type', c, result.types[c])),
+        ...result.extensions.map((e) => row('extension', e.extension, e)),
+        ...result.settingsChanged.map((name) => [
+            'settings-changed',
+            name,
+            ...Array.from({ length: 6 }, () => null),
+        ]),
+    ];
+    return csv(
+        [
+            'section',
+            'item',
+            'left_bytes',
+            'right_bytes',
+            'delta',
+            'left_files',
+            'right_files',
+            'files_delta',
+        ],
+        rows
+    );
 }
