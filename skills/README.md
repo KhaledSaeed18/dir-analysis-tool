@@ -7,6 +7,7 @@
 - **Size budgets:** whether a build output meets limits such as `size<=2MB` or `largest<=500kB`, per folder with `dist:size<=2MB` or per package with `packages/*/dist:size<=2MB`, and a ready-to-use CI step.
 - **What was skipped:** which default, pattern, or `.gitignore` line left a path out, with `dat explain` (CLI 3.3 or later).
 - **Large trees:** bounded one-line JSON with `--compact` (CLI 3.4 or later; `compare --compact` 3.6 or later), so the agent reads totals and the top items instead of trimming huge output itself.
+- **Growth over time:** saved totals with `--save-baseline`, compared later with `dat compare` (CLI 3.11 or later), without claiming to know which files changed.
 
 The skill drives the published CLI, version 3.2 or later (`dir-analysis-tool`, or `npx "dir-analysis-tool@^3.2"`), reads its JSON output, and never deletes files. It is a plain `SKILL.md` with one reference file, so it works in any agent that supports the Agent Skills format.
 

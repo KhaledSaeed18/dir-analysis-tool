@@ -37,6 +37,20 @@ Totals (`summary`, every `count`, `bytes`, `files`, `wastedBytes`) and `budgets`
 
 `dat compare <left> <right> --compact` (3.6 or later) does the same for a comparison: the `items` of `added`, `removed`, and `changed` are cut to `--top`, and `compact.omitted` can hold `added.items`, `removed.items`, and `changed.items`. Every `count`, `bytes`, `delta`, both sides' `summary`, and `unchanged` stay complete; `directories` already follows `--top`.
 
+## Saved baselines (3.11 or later)
+
+`dat compare <baseline> <directory> --json` (either side, or both, can be a file from `--save-baseline`) has `"schemaVersion": 3` and `"mode": "summary"`; a comparison of two directories has `"size"` or `"content"`.
+
+| Field               | Contents                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `left`, `right`     | `name` (folder name, no path), `createdAt`, `tool`, `settings`, `summary`                         |
+| `settingsChanged[]` | Names of scan settings that differ between the sides; empty unless both are baselines             |
+| `delta`             | `bytes`, `diskBytes`, `files`, `directories`, right minus left                                    |
+| `types`             | Per category: `leftFiles`, `rightFiles`, `filesDelta`, `leftBytes`, `rightBytes`, `delta`         |
+| `extensions[]`      | The same per `extension`, only those that changed, largest size change first; `--compact` cuts it |
+
+There is no `added`, `removed`, or `changed`: a baseline doesn't list files. The saved file itself has `baselineVersion`, `tool`, `createdAt`, `name`, `settings`, `summary`, `types`, and `extensions[]`.
+
 ## One-liners
 
 `node` is always available where `dat` runs, so these use it; `jq` equivalents are shown where they are shorter.
@@ -58,6 +72,9 @@ dat . -d --compact | jq '{groups: .duplicates.count, wasted: .duplicates.wastedB
 
 # What changed between two builds, bounded, and how much was left out (3.6 or later)
 dat compare dist-old dist-new --compact | jq '{delta: .delta.bytes, added: .added.count, changed: .changed.count, omitted: .compact.omitted}'
+
+# How much a build grew since a saved baseline (3.11 or later)
+dat compare base.json dist --json | jq '{delta, settingsChanged, top: .extensions[:5]}'
 
 # Budget results; the exit code is 2 when any rule fails
 dat dist -b "size<=2MB" -b "largest<500kB" -n 0 --json | jq -c '.budgets[] | {rule, actual, limit, passed}'

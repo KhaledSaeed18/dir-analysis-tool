@@ -5,13 +5,13 @@ license: MIT
 compatibility: Requires Node.js 22.12 or later and a shell. Runs dir-analysis-tool 3.2 or later (below 4) from npm (installed or through npx); network access is needed only if npx must download it.
 metadata:
   author: Khaled Saeed
-  version: '1.7.0'
+  version: '1.8.0'
   homepage: https://github.com/KhaledSaeed18/dir-analysis-tool
 ---
 
 # dir-analysis-tool
 
-Answer size questions with measurements from `dir-analysis-tool`, a zero-dependency Node.js CLI. It scans a directory once and reports the largest folders and files, type breakdowns, duplicates, and budget results. It only reads files, except for report files you explicitly ask it to write.
+Answer size questions with measurements from `dir-analysis-tool`, a zero-dependency Node.js CLI. It scans a directory once and reports the largest folders and files, type breakdowns, duplicates, and budget results. It only reads files, except for report files and baselines you explicitly ask it to write.
 
 ## 1. Pick the command once
 
@@ -157,10 +157,30 @@ Pass the same scan options as the scan you are explaining. A path is relative to
 - The exit code is `0` for every decision; read `decision`, not the exit code.
 - Read `notes[]` and pass them on. They say when something cannot be known (sizes inside an excluded folder are never measured, `descendants` is `null`), when a negation such as `!build/keep/` or `-e '!node_modules'` cannot take effect, when the scan root itself is ignored by Git, and that Git's global excludes file is not read.
 
-## 7. Troubleshooting
+## 7. Measure growth over time
+
+With both versions on disk, compare the directories: only that says which files were added, removed, or changed.
+
+```bash
+dat compare dist-old dist --compact
+```
+
+If the old version won't be kept, save its totals first (3.11 or later). `--save-baseline` writes a file, so use it when the user wants a record, and put it outside the scanned folder:
+
+```bash
+dat dist --save-baseline base.json -q   # before the change
+dat compare base.json dist --json       # after it
+```
+
+- The result has `"mode": "summary"`: `delta` (`bytes`, `diskBytes`, `files`, `directories`), `types`, and `extensions[]` (only those that changed). Every number is a net change. Never name the files responsible from it; say that a baseline doesn't list files, and compare directories if the user needs them.
+- The directory is scanned with the baseline's own settings, so passing `-e`, `-g`, or another scan option is an error. To count something else, save a new baseline.
+- With two baselines, check `settingsChanged`: when it isn't empty, the sides were scanned differently, and part of the change may come from that. Also check `summary.errors` on both sides.
+- Budgets don't read baselines. To fail CI on a size, use a budget (section 5).
+
+## 8. Troubleshooting
 
 - `error Not a directory` or `error No such directory` (exit code `1`): check the path; the CLI analyzes directories, not single files.
 - Numbers differ from `du`: `du` reports allocated blocks (`summary.diskBytes`), while the headline is apparent size; also check `--all` and hard links (counted once unless `--count-hardlinks`).
 - Huge trees: the scan is fast and memory-bounded, but duplicate detection reads candidate files. Narrow it with `--min-duplicate-size 1MB` or a subdirectory first.
 - Unreadable paths are listed in `errors[]`; mention them, because the totals exclude them.
-- Other commands: `dat compare <before> <after>` explains what grew between two builds (add `--compact` with 3.6 or later when many files changed: it keeps every count and delta and lists the top 10 of each list); `dat explain` explains what a scan skipped; `dat --help` lists every option.
+- Other commands: `dat compare <before> <after>` (two directories, or a saved baseline, section 7) explains what grew between two builds (add `--compact` with 3.6 or later when many files changed: it keeps every count and delta and lists the top 10 of each list); `dat explain` explains what a scan skipped; `dat --help` lists every option.
