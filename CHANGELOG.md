@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.11.1](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.11.0...v3.11.1) (2026-12-18)
+
+### Bug Fixes
+
+* **cli:** refuse an empty path, and two outputs in one file ([be3e15d](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/be3e15df07f74370f0963c4f543fd1994ec21860))
+* **config:** read a config file that starts with a byte order mark ([819ebaa](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/819ebaa9f64e52c77e8c021057bf28f40ae6d6ad))
+* **init:** exit with 130 when Ctrl+C ends the questions, as documented ([a44bee8](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/a44bee8cc441fac251bfe6a99d8011cd5a029350))
+* report a date or size out of range as a plain error ([a2e309b](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/a2e309bfd38c176fd3f17a2040824ff4c0fdaae1))
+
 ## [3.11.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.10.2...v3.11.0) (2026-12-18)
 
 ### Features
