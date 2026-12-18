@@ -89,6 +89,8 @@ dat . --stale 2y                      # files untouched for two years
 dat . -t --tree-depth 2               # a size tree, two levels deep
 dat . -g -x                           # honor .gitignore, show extensions
 dat compare dist-old dist-new         # what changed between two builds
+dat dist --save-baseline base.json    # save the totals of a build...
+dat compare base.json dist            # ...and see what it gained since
 dat explain -g                        # what a scan skips, and which rule skipped it
 dat . -b "size<=200MB" -b "duplicates=0"   # fail CI when a budget is exceeded
 dat . -b "dist:size<=2MB"                  # a budget for one folder
@@ -188,18 +190,19 @@ A size tree (`dat src -t --tree-depth 2`):
 
 **Output options:**
 
-| Option                  | Description                                                                                                                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-f, --format <format>` | `pretty` (default), `json`, `markdown`, `csv`, or `html`.                                                                                                                                                  |
-| `-j, --json`            | Same as `--format json`.                                                                                                                                                                                   |
-| `--compact`             | One-line JSON with every list cut to `--top` items. See [Compact JSON](#compact-json).                                                                                                                     |
-| `-o, --output <file>`   | Write the report to a file instead of stdout. Missing folders are created. A path that can't be written (a directory, a read-only folder) is an error before the scan starts, as for `--html` and `--csv`. |
-| `--html [file.html]`    | Also write an HTML report. Default name `directory-analysis-<date>.html`.                                                                                                                                  |
-| `--csv [file.csv]`      | Also write a CSV export. Default name `directory-analysis.csv`.                                                                                                                                            |
-| `--si`                  | Decimal units (kB, MB, powers of 1000) instead of binary (KiB, MiB, powers of 1024).                                                                                                                       |
-| `--color`, `--no-color` | Force colors on or off. `NO_COLOR` and `FORCE_COLOR` are honored.                                                                                                                                          |
-| `--no-progress`         | Hide the progress line. It is only ever drawn on an interactive stderr.                                                                                                                                    |
-| `-q, --quiet`           | Print only the report and errors.                                                                                                                                                                          |
+| Option                   | Description                                                                                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-f, --format <format>`  | `pretty` (default), `json`, `markdown`, `csv`, or `html`.                                                                                                                                                  |
+| `-j, --json`             | Same as `--format json`.                                                                                                                                                                                   |
+| `--compact`              | One-line JSON with every list cut to `--top` items. See [Compact JSON](#compact-json).                                                                                                                     |
+| `-o, --output <file>`    | Write the report to a file instead of stdout. Missing folders are created. A path that can't be written (a directory, a read-only folder) is an error before the scan starts, as for `--html` and `--csv`. |
+| `--html [file.html]`     | Also write an HTML report. Default name `directory-analysis-<date>.html`.                                                                                                                                  |
+| `--csv [file.csv]`       | Also write a CSV export. Default name `directory-analysis.csv`.                                                                                                                                            |
+| `--save-baseline <file>` | Also save the totals, to compare with later (3.11 or later). See [Saved baselines](#saved-baselines).                                                                                                      |
+| `--si`                   | Decimal units (kB, MB, powers of 1000) instead of binary (KiB, MiB, powers of 1024).                                                                                                                       |
+| `--color`, `--no-color`  | Force colors on or off. `NO_COLOR` and `FORCE_COLOR` are honored.                                                                                                                                          |
+| `--no-progress`          | Hide the progress line. It is only ever drawn on an interactive stderr.                                                                                                                                    |
+| `-q, --quiet`            | Print only the report and errors.                                                                                                                                                                          |
 
 ### `dat compare`
 
@@ -238,6 +241,48 @@ A size tree (`dat src -t --tree-depth 2`):
 | `--compact`             | One-line JSON with the added, removed and changed lists cut to `--top` items (3.6 or later). See [Compact JSON](#compact-json).                                                           |
 
 All scan options and shared output options above are accepted too; `--html`, `--csv`, and HTML format are analyze-only. Use `--format csv` to export a comparison.
+
+#### Saved baselines
+
+Comparing two directories needs both of them. When the old build is gone, save its totals in a small file first (3.11 or later):
+
+```bash
+dat dist --save-baseline base.json   # with any report, or -q
+# build again
+dat compare base.json dist
+```
+
+```text
+ dat compare  totals only
+
+   left   dist  2026-12-18 09:12 UTC, dat 3.11.0
+   right  dist  2026-12-18 09:40 UTC, dat 3.11.0
+
+ Overview
+                     left       right  change
+   Size           164 KiB     189 KiB  +24.6 KiB (+15.0%)
+   On disk        172 KiB     200 KiB  +28 KiB
+   Files                4           4  ±0
+   Folders              0           0  ±0
+
+ By type
+   Code           164 KiB     189 KiB  +24.6 KiB  ±0 files
+
+ By extension  2 extensions changed
+   .js             145 KiB     189 KiB  +43.4 KiB  +1 file
+   .ts            18.8 KiB         0 B  -18.8 KiB  -1 file
+
+ Net changes. A baseline doesn't list files, so which ones changed isn't known.
+```
+
+- **Totals, not files.** A baseline holds the summary and the sizes per file type and extension. The comparison is a net one: a file that grew by 1 MB and another that shrank by 1 MB cancel out. To see which files changed, compare the two directories.
+- **The same files are counted.** The directory is scanned with the settings the baseline was saved with: excludes, `.gitignore`, depth, size and date filters (an age such as `30d` stays the date it meant when saved). Config files don't change them, and scan options and `--content` are refused. To count something else, save a new baseline.
+- **Either side, or both.** `dat compare dist base.json` and `dat compare old.json new.json` work too. Two baselines saved with different settings are compared, with a warning that names the settings.
+- **Moved folders are fine.** Nothing depends on the path, so you can save on one machine and compare on another. `On disk` depends on the file system, so expect it to differ between machines.
+- **What's in the file.** The folder's own name, the time, the dat version, the scan settings including exclude patterns as you wrote them, the totals, and the extensions. No absolute path and no other file or folder name. Read it before you commit one, since a pattern or an unusual extension can say something too.
+- **Where to keep it.** Anywhere outside the scanned folder; inside it, later scans count the file itself, and dat warns you. An existing file is replaced.
+
+A damaged, edited or unrelated file is refused with the reason and exit code `1`.
 
 ### `dat explain`
 
@@ -493,7 +538,7 @@ Build first, then one step checks every package and writes the Markdown report t
 
 Only the report goes to stdout. Progress, warnings, and status messages go to stderr, so `dat . --json > out.json` and pipes always get clean data.
 
-JSON is versioned (`"schemaVersion": 3`). Sizes are raw bytes, dates are ISO 8601, and paths are relative to `root` with `/` separators on every platform. Every field is described by a JSON Schema that ships in the package as `dir-analysis-tool/report.schema.json` ([view it](https://unpkg.com/dir-analysis-tool@3/report.schema.json)), covering `analyze`, `compare`, `explain`, and compact output, and by the [types](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/src/types.ts). In short:
+JSON is versioned (`"schemaVersion": 3`). Sizes are raw bytes, dates are ISO 8601, and paths are relative to `root` with `/` separators on every platform. Every field is described by a JSON Schema that ships in the package as `dir-analysis-tool/report.schema.json` ([view it](https://unpkg.com/dir-analysis-tool@3/report.schema.json)), covering `analyze`, `compare`, `explain`, compact output, and saved baselines, and by the [types](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/src/types.ts). In short:
 
 ```jsonc
 {
@@ -556,6 +601,8 @@ Large trees can produce very long lists, mostly duplicate groups: 650 KB of JSON
 ```jsonc
 "compact": { "limit": 10, "truncated": true, "omitted": { "added.items": 17402 } }
 ```
+
+With a [saved baseline](#saved-baselines), the comparison has `"mode": "summary"` and no file lists; `--compact` cuts its `extensions`.
 
 `--compact` implies `--json` and cannot be combined with another `--format`. Without it, JSON output is unchanged. It is a flag rather than a config key, so a config file never turns a person's report into JSON.
 
@@ -633,6 +680,8 @@ await writeFile('report.md', renderAnalysisMarkdown(result));
 | `compare(left, right, options?)`                                                      | Diff two trees.                                                                                                                                                                                                                        |
 | `compactAnalysis(result, { limit })`                                                  | The `--compact` form of a result: lists cut to `limit`, totals kept, cuts listed in `compact`. Returns a new object.                                                                                                                   |
 | `compactComparison(result, { limit })`                                                | The same for a comparison (`compare --compact`): `added`, `removed`, and `changed` items cut to `limit`, totals kept. Returns a new object.                                                                                            |
+| `createBaseline(result)`, `loadBaseline(file)`, `parseBaseline(data)`                 | Make a [baseline](#saved-baselines) from an `analyze` result, and read one back with validation.                                                                                                                                       |
+| `compareBaselines(left, right)`, `baselineScanSettings(baseline)`                     | Compare two baselines, and the `analyze` options that scan a folder as a baseline was scanned. `compactBaselineComparison` and `renderBaselineComparison*` work like their `compare` counterparts.                                     |
 | `listDirectories(path, options?)`                                                     | The folders a scan would enter.                                                                                                                                                                                                        |
 | `explainPath(root, path, options?)`, `explainSkips(root, options?)`                   | Why a scan counts or skips one path, and everything a scan skips grouped by rule (`limit` caps listed entries). Render with `renderPathExplanation` and `renderSkipsExplanation`.                                                      |
 | `renderAnalysis`, `renderAnalysisMarkdown`, `renderAnalysisCsv`, `renderAnalysisHtml` | Render a result in any format. `renderComparison*` does the same for comparisons.                                                                                                                                                      |
@@ -697,7 +746,7 @@ A reader that stops early (`dat . --json | head`) doesn't change the exit code: 
 dir-analysis-tool follows semantic versioning, and these hold for every 3.x release:
 
 - **Commands, options and exit codes.** Commands, options, budget metrics, config keys and exit codes stay as they are. New ones may be added, and old spellings that still work keep working.
-- **JSON.** `schemaVersion` stays `3`, and `dat explain --json` keeps `explainVersion: 1`. Fields are only added, never removed, renamed or given a new type, and [`report.schema.json`](https://unpkg.com/dir-analysis-tool@3/report.schema.json) describes every one. Validate against it, and allow fields you don't know.
+- **JSON.** `schemaVersion` stays `3`, `dat explain --json` keeps `explainVersion: 1`, and saved baselines keep `baselineVersion: 1`, so a file saved by any 3.x release stays readable. Fields are only added, never removed, renamed or given a new type, and [`report.schema.json`](https://unpkg.com/dir-analysis-tool@3/report.schema.json) describes every one. Validate against it, and allow fields you don't know.
 - **Library.** Exports keep their names and signatures; options and result fields are only added.
 - **What a number means.** A metric keeps its definition (`bytes` is the apparent size, `diskBytes` the allocated size, hard links count once). A release that fixes a wrong count is a patch, and the changelog says what changed.
 - **Not covered.** The wording and layout of the pretty, Markdown and HTML reports, and of messages on stderr, are for people and may change. CSV keeps its columns and only adds new ones at the end. Scripts should read `--json`.
@@ -727,7 +776,7 @@ v3 is a rewrite with a new output format. Most commands keep working unchanged.
 
 **Is it safe to run on a huge directory?** Yes. The default scan keeps bounded top-N file lists, but folder metadata, hard-link tracking, and symlink tracking still require memory. Duplicate detection, directory comparisons, and optional file lists use additional memory (duplicate detection on thousands of files also starts up to four worker threads, a fixed few megabytes each, and `dat watch` keeps about 2 KiB per folder between reports), filesystem concurrency is bounded, and unreadable paths are reported rather than fatal. Press Ctrl+C at any time.
 
-**Does it modify anything?** `dat` reads the scanned files. It writes report files when requested, and `dat init` writes a configuration file.
+**Does it modify anything?** `dat` reads the scanned files. It writes report files and baselines when requested, and `dat init` writes a configuration file.
 
 ## Contributing
 
