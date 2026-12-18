@@ -21,6 +21,12 @@ export class Context {
     }
 
     resolvePath(path: string): string {
+        // `dat "$DIST"` with DIST unset must not quietly measure the working directory instead.
+        if (path === '') {
+            throw new DatError('A path is empty.', {
+                hint: 'Is a shell variable unset? For the current directory, use a dot (.).',
+            });
+        }
         return resolve(this.io.cwd, path);
     }
 

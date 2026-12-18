@@ -65,7 +65,7 @@ export function registerCompare(program: Command, ctx: Context): void {
         const { config } = await ctx.loadConfig(cli, ctx.io.cwd);
         const display = resolveDisplay(cli, config);
         const top = read.number(cli['top']) ?? config.top;
-        if (display.output) await ctx.checkOutput(display.output);
+        if (display.output !== undefined) await ctx.checkOutput(display.output);
         const render: RenderOptions = {
             style: ctx.outputStyle(display.color, display.output !== undefined),
             units: display.units,
