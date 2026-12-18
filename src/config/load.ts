@@ -55,7 +55,8 @@ export async function loadConfig(options: {
 
     let raw: unknown;
     try {
-        raw = JSON.parse(text);
+        // Windows editors and PowerShell often save UTF-8 with a byte order mark.
+        raw = JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch (error) {
         throw new DatError(`Invalid JSON in ${path}: ${errorMessage(error)}`);
     }
