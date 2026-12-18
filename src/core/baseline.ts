@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { DatError, errorMessage } from '../errors.ts';
-import { parsePointInTime } from '../format/time.ts';
+import { isRepresentable, parsePointInTime } from '../format/time.ts';
 import { TOOL } from '../version.ts';
 import {
     CATEGORIES,
@@ -294,6 +294,11 @@ function date(value: unknown, field: string): string {
         } catch {
             // Reported below.
         }
+    }
+    // An age of thousands of years reaches the years that `toISOString` writes with a sign.
+    if (typeof value === 'string' && /^[+-]\d{6}-\d{2}-\d{2}T/.test(value)) {
+        const time = Date.parse(value);
+        if (isRepresentable(time)) return new Date(time).toISOString();
     }
     throw invalid(field, 'an ISO 8601 time');
 }

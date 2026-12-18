@@ -52,7 +52,11 @@ export interface PointInTimeOptions {
  */
 export function parsePointInTime(input: string, options: PointInTimeOptions = {}): number {
     const now = options.now ?? Date.now();
-    if (DURATION_PATTERN.test(input)) return now - parseDuration(input);
+    if (DURATION_PATTERN.test(input)) {
+        const time = now - parseDuration(input);
+        if (!isRepresentable(time)) throw new RangeError(`Invalid age "${input}": it is too long.`);
+        return time;
+    }
     const text = input.trim();
 
     const dateOnly = DATE_ONLY_PATTERN.exec(text);
@@ -111,6 +115,11 @@ export function parsePointInTime(input: string, options: PointInTimeOptions = {}
     throw new RangeError(
         `Invalid date or age "${input}". Use an age such as 30d, a date as YYYY-MM-DD, or an ISO 8601 timestamp such as 2024-01-31T10:00:00Z.`
     );
+}
+
+/** True when `Date` can hold the time: within 100 million days of 1970. */
+export function isRepresentable(time: number): boolean {
+    return !Number.isNaN(new Date(time).getTime());
 }
 
 /** True for a real day of the Gregorian calendar (no February 30). */

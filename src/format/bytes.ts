@@ -102,5 +102,7 @@ export function parseSize(input: string | number): number {
             `Invalid size "${input}". Use bytes or a unit, for example 512, 10k, 25MiB, or 1GB.`
         );
     }
-    return Math.floor(Number(match[1]) * multiplier);
+    const bytes = Math.floor(Number(match[1]) * multiplier);
+    if (!Number.isFinite(bytes)) throw new RangeError(`Invalid size "${input}": it is too large.`);
+    return bytes;
 }
