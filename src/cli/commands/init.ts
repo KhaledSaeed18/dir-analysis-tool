@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Option, type Command } from '../command.ts';
 import { parseBudget } from '../../core/budgets.ts';
 import { DatError, errorMessage } from '../../errors.ts';
+import { ExitCode } from '../io.ts';
 import { parseSize } from '../../format/bytes.ts';
 import { escapeControl } from '../../format/text.ts';
 import type { DatConfig } from '../../config/schema.ts';
@@ -142,7 +143,10 @@ async function ask(ctx: Context, confirmOverwrite: boolean): Promise<DatConfig |
         p.outro('Done. Run "dat" to analyze with these settings.');
         return config;
     } catch (error) {
-        if (error instanceof CancelledError) return null;
+        if (error instanceof CancelledError) {
+            if (p.interrupted) ctx.exitCode = ExitCode.Interrupted;
+            return null;
+        }
         throw error;
     } finally {
         p.close();
