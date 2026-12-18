@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.11.0](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.10.2...v3.11.0) (2026-12-18)
+
+### Features
+
+* save the totals of a scan and compare with them later ([058e14d](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/058e14d043c2436c00608e22a96bf66e9ee64f97))
+
 ## [3.10.2](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.10.1...v3.10.2) (2026-12-06)
 
 ## [3.10.1](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.10.0...v3.10.1) (2026-12-06)
