@@ -9,6 +9,7 @@ import type { AnalysisResult, BudgetResult } from '../../types.ts';
 import { escapeControl, stringifyJson } from '../../format/text.ts';
 import { joinRelative } from '../../core/paths.ts';
 import type { Context } from '../context.ts';
+import { DatError } from '../../errors.ts';
 import { ExitCode, terminalWidth } from '../io.ts';
 import { saveBaseline } from '../baselines.ts';
 import {
@@ -104,24 +105,39 @@ function outputFiles(
             ? `directory-analysis-${today}.html`
             : undefined);
     return {
-        ...(display.html
+        ...(display.html !== undefined
             ? { html: display.html === true ? `directory-analysis-${today}.html` : display.html }
             : {}),
-        ...(display.csv
+        ...(display.csv !== undefined
             ? { csv: display.csv === true ? 'directory-analysis.csv' : display.csv }
             : {}),
         ...(display.baseline === undefined ? {} : { baseline: display.baseline }),
-        ...(output ? { output } : {}),
+        ...(output === undefined ? {} : { output }),
     };
 }
 
 /** Fails before the scan when a report file can't be written, instead of after it. */
 export async function checkOutputs(ctx: Context, display: DisplaySettings): Promise<void> {
     const files = outputFiles(ctx, display);
-    if (files.html) await ctx.checkOutput(files.html, 'the HTML report');
-    if (files.csv) await ctx.checkOutput(files.csv, 'the CSV export');
-    if (files.baseline !== undefined) await ctx.checkOutput(files.baseline, 'the baseline');
-    if (files.output) await ctx.checkOutput(files.output);
+    const seen = new Map<string, string>();
+    for (const [path, what] of [
+        [files.html, 'the HTML report'],
+        [files.csv, 'the CSV export'],
+        [files.baseline, 'the baseline'],
+        [files.output, 'the report'],
+    ] as const) {
+        if (path === undefined) continue;
+        await ctx.checkOutput(path, what);
+        // Written one after the other, the last file would replace the first.
+        const absolute = ctx.resolvePath(path);
+        const other = seen.get(absolute);
+        if (other !== undefined) {
+            throw new DatError(
+                `Cannot write ${other} and ${what} to the same file, ${ctx.displayPath(absolute)}.`
+            );
+        }
+        seen.set(absolute, what);
+    }
 }
 
 export async function emit(
