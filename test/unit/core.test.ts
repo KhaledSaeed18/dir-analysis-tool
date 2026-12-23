@@ -24,6 +24,9 @@ describe('classify', () => {
         ['.env.local', 'code'],
         ['mystery', 'other'],
         ['weird.', 'other'],
+        ['constructor', 'other'],
+        ['CONSTRUCTOR', 'other'],
+        ['__proto__', 'other'],
     ])('%s is %s', (name, category) => {
         expect(classify(name)).toBe(category);
     });

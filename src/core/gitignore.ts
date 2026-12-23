@@ -586,7 +586,7 @@ function parseClass(glob: string, start: number): { source: string; end: number 
             const close = glob.indexOf(']', i + 2);
             if (close === -1) return null;
             if (glob[close - 1] === ':' && close - 1 >= i + 2) {
-                const posix = POSIX_CLASSES[glob.slice(i + 2, close - 1)];
+                const posix = POSIX_CLASSES.get(glob.slice(i + 2, close - 1));
                 if (posix === undefined) return null;
                 body += posix;
                 i = close;
@@ -609,20 +609,22 @@ function isClassEnd(c: string | undefined): boolean {
     return c === undefined || c === ']';
 }
 
-const POSIX_CLASSES: Record<string, string> = {
-    alnum: 'a-zA-Z0-9',
-    alpha: 'a-zA-Z',
-    blank: ' \\t',
-    cntrl: '\\x00-\\x1f\\x7f',
-    digit: '0-9',
-    graph: '\\x21-\\x7e',
-    lower: 'a-z',
-    print: '\\x20-\\x7e',
-    punct: '!-\\/:-@\\[-`{-~',
-    space: ' \\t\\r\\n\\v\\f',
-    upper: 'A-Z',
-    xdigit: '0-9A-Fa-f',
-};
+const POSIX_CLASSES = new Map<string, string>(
+    Object.entries({
+        alnum: 'a-zA-Z0-9',
+        alpha: 'a-zA-Z',
+        blank: ' \\t',
+        cntrl: '\\x00-\\x1f\\x7f',
+        digit: '0-9',
+        graph: '\\x21-\\x7e',
+        lower: 'a-z',
+        print: '\\x20-\\x7e',
+        punct: '!-\\/:-@\\[-`{-~',
+        space: ' \\t\\r\\n\\v\\f',
+        upper: 'A-Z',
+        xdigit: '0-9A-Fa-f',
+    })
+);
 
 function escapeRegex(c: string): string {
     return /[\\^$.*+?()[\]{}|/-]/.test(c) ? `\\${c}` : c;

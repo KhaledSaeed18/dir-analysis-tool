@@ -51,38 +51,40 @@ const EXTENSIONS: Record<Exclude<Category, 'other'>, readonly string[]> = {
 };
 
 /** Well-known file names without a meaningful extension. Keys are lowercase. */
-const FILE_NAMES: Record<string, Category> = {
-    dockerfile: 'code',
-    containerfile: 'code',
-    makefile: 'code',
-    gnumakefile: 'code',
-    justfile: 'code',
-    rakefile: 'code',
-    gemfile: 'code',
-    podfile: 'code',
-    brewfile: 'code',
-    procfile: 'code',
-    vagrantfile: 'code',
-    jenkinsfile: 'code',
-    'cmakelists.txt': 'code',
-    '.gitignore': 'code',
-    '.gitattributes': 'code',
-    '.gitmodules': 'code',
-    '.dockerignore': 'code',
-    '.npmrc': 'code',
-    '.nvmrc': 'code',
-    '.editorconfig': 'code',
-    '.env': 'code',
-    '.prettierrc': 'code',
-    '.babelrc': 'code',
-    license: 'documents',
-    licence: 'documents',
-    readme: 'documents',
-    changelog: 'documents',
-    authors: 'documents',
-    contributors: 'documents',
-    notice: 'documents',
-};
+const FILE_NAMES = new Map<string, Category>(
+    Object.entries({
+        dockerfile: 'code',
+        containerfile: 'code',
+        makefile: 'code',
+        gnumakefile: 'code',
+        justfile: 'code',
+        rakefile: 'code',
+        gemfile: 'code',
+        podfile: 'code',
+        brewfile: 'code',
+        procfile: 'code',
+        vagrantfile: 'code',
+        jenkinsfile: 'code',
+        'cmakelists.txt': 'code',
+        '.gitignore': 'code',
+        '.gitattributes': 'code',
+        '.gitmodules': 'code',
+        '.dockerignore': 'code',
+        '.npmrc': 'code',
+        '.nvmrc': 'code',
+        '.editorconfig': 'code',
+        '.env': 'code',
+        '.prettierrc': 'code',
+        '.babelrc': 'code',
+        license: 'documents',
+        licence: 'documents',
+        readme: 'documents',
+        changelog: 'documents',
+        authors: 'documents',
+        contributors: 'documents',
+        notice: 'documents',
+    } satisfies Record<string, Category>)
+);
 
 const EXTENSION_TO_CATEGORY = new Map<string, Category>();
 for (const category of CATEGORIES) {
@@ -105,7 +107,7 @@ export function extensionOf(fileName: string): string {
 /** Classifies a file by its well-known name first, then by extension. */
 export function classify(fileName: string, extension: string = extensionOf(fileName)): Category {
     const lower = fileName.toLowerCase();
-    const byName = FILE_NAMES[lower];
+    const byName = FILE_NAMES.get(lower);
     if (byName) return byName;
     const byExtension = EXTENSION_TO_CATEGORY.get(extension);
     if (byExtension) return byExtension;

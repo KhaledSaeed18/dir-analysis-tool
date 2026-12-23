@@ -431,4 +431,27 @@ describe('baseline files', () => {
         await mkdir(join(root, 'site'));
         expect(createBaseline(await analyze(`${join(root, 'site')}/`)).name).toBe('site');
     });
+
+    it('counts prototype-property file names under other in analyze, compare, and baselines (#65)', async () => {
+        const cwd = await fixture({
+            'dir/constructor': 'hello',
+            'dir/__proto__': 'world',
+        });
+        const analysis = await analyze(join(cwd, 'dir'));
+        expect(analysis.summary.files).toBe(2);
+        expect(analysis.types.other.files).toBe(2);
+
+        const sameTree = await cli(['compare', 'dir', 'dir', '--no-config'], { cwd });
+        expect(sameTree).toMatchObject({ code: 0, stderr: '' });
+        expect(sameTree.stdout).toContain('No differences.');
+
+        const save = await cli(['dir', '--save-baseline', 'base.json', '-q', '--no-config'], {
+            cwd,
+        });
+        expect(save).toMatchObject({ code: 0, stderr: '' });
+
+        const fromBaseline = await cli(['compare', 'base.json', 'dir', '--no-config'], { cwd });
+        expect(fromBaseline).toMatchObject({ code: 0, stderr: '' });
+        expect(fromBaseline.stdout).toContain('Same totals.');
+    });
 });
