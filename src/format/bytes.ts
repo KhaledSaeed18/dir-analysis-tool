@@ -61,25 +61,27 @@ export function unitsOf(bytes: number, fallback: ByteUnits): ByteUnits {
 
 const SIZE_PATTERN = /^\s*(\d+(?:\.\d+)?|\.\d+)\s*([a-z]*)\s*$/i;
 
-const SIZE_MULTIPLIERS: Record<string, number> = {
-    '': 1,
-    b: 1,
-    k: 1024,
-    m: 1024 ** 2,
-    g: 1024 ** 3,
-    t: 1024 ** 4,
-    p: 1024 ** 5,
-    kib: 1024,
-    mib: 1024 ** 2,
-    gib: 1024 ** 3,
-    tib: 1024 ** 4,
-    pib: 1024 ** 5,
-    kb: 1000,
-    mb: 1000 ** 2,
-    gb: 1000 ** 3,
-    tb: 1000 ** 4,
-    pb: 1000 ** 5,
-};
+const SIZE_MULTIPLIERS = new Map<string, number>(
+    Object.entries({
+        '': 1,
+        b: 1,
+        k: 1024,
+        m: 1024 ** 2,
+        g: 1024 ** 3,
+        t: 1024 ** 4,
+        p: 1024 ** 5,
+        kib: 1024,
+        mib: 1024 ** 2,
+        gib: 1024 ** 3,
+        tib: 1024 ** 4,
+        pib: 1024 ** 5,
+        kb: 1000,
+        mb: 1000 ** 2,
+        gb: 1000 ** 3,
+        tb: 1000 ** 4,
+        pb: 1000 ** 5,
+    })
+);
 
 /**
  * Parses a human size into bytes.
@@ -96,7 +98,7 @@ export function parseSize(input: string | number): number {
         throw new RangeError(`Invalid size: ${input}`);
     }
     const match = SIZE_PATTERN.exec(input);
-    const multiplier = match ? SIZE_MULTIPLIERS[match[2]!.toLowerCase()] : undefined;
+    const multiplier = match ? SIZE_MULTIPLIERS.get(match[2]!.toLowerCase()) : undefined;
     if (!match || multiplier === undefined) {
         throw new RangeError(
             `Invalid size "${input}". Use bytes or a unit, for example 512, 10k, 25MiB, or 1GB.`

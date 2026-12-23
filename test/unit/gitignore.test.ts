@@ -332,6 +332,7 @@ describe('GitignoreMatcher', () => {
             '[!]',
             '[a\\]',
             '[[:nope:]]',
+            '[[:constructor:]]',
             '[[:alpha:]',
             'a\\',
         ]) {

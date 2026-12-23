@@ -104,8 +104,12 @@ describe('parseSize', () => {
         expect(parseSize(42.9)).toBe(42);
     });
 
-    it.each(['', 'abc', '10 parsecs', '-5', '1e3'])('rejects %j', (input) => {
+    it.each(['', 'abc', '10 parsecs', '-5', '1e3', '5constructor'])('rejects %j', (input) => {
         expect(() => parseSize(input)).toThrow(RangeError);
+    });
+
+    it('rejects prototype-property unit names as unknown units', () => {
+        expect(() => parseSize('5constructor')).toThrow(/Use bytes or a unit/);
     });
 
     it('rejects negative numbers', () => {
