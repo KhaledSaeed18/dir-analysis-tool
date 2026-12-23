@@ -86,4 +86,4 @@ Search the repo for the old wording or numbers before you push.
 - Windows: keep fixture names portable, skip symlink and permission cases with `it.skipIf(isWindows)`, and compare file identities exactly, through `inodeKey`: NTFS file IDs often exceed 2^53, where a `Number` inode rounds (3.4.1 fixed distinct Windows files taken for hard links).
 - Root ignores file permissions, so permission tests skip with `isRoot`.
 - Running `npx dir-analysis-tool` inside this repository can pick the local package; smoke-test a published version from another folder with an exact version.
-- semantic-release loads its changelog preset from its own install first, which under pnpm finds whatever was hoisted (commitlint depends on a newer preset). `pnpm-workspace.yaml` keeps the preset out of the hoist, and `test/repo/release-config.test.ts` fails on a preset the release can't render, since the release itself only runs after merging.
+- The release plugins bring their own changelog preset, so keep the version in `package.json` on the same major. `test/repo/release-config.test.ts` fails on a preset the release can't render, since the release itself only runs after merging.
