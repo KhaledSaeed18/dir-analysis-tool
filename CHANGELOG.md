@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.11.3](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.11.2...v3.11.3) (2026-12-23)
+
+### Bug Fixes
+
+* use Map lookups for classify, byte units, and POSIX classes ([ef725fa](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/ef725fa486cf6e988f71c95be760ee7967a8b745))
+
 ## [3.11.2](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.11.1...v3.11.2) (2026-12-23)
 
 ### Bug Fixes
