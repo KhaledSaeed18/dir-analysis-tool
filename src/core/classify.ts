@@ -104,10 +104,12 @@ export function extensionOf(fileName: string): string {
 
 /** Classifies a file by its well-known name first, then by extension. */
 export function classify(fileName: string, extension: string = extensionOf(fileName)): Category {
+    const lower = fileName.toLowerCase();
+    const byName = FILE_NAMES[lower];
+    if (byName) return byName;
     const byExtension = EXTENSION_TO_CATEGORY.get(extension);
     if (byExtension) return byExtension;
-    const lower = fileName.toLowerCase();
-    return FILE_NAMES[lower] ?? (lower.startsWith('.env.') ? 'code' : 'other');
+    return lower.startsWith('.env.') ? 'code' : 'other';
 }
 
 /** A zeroed statistics record for every category. */

@@ -57,6 +57,17 @@ describe('analyze: totals and breakdowns', () => {
         expect(JSON.parse(JSON.stringify(result))).toEqual(result);
     });
 
+    it('classifies known build file names before their extensions', async () => {
+        const root = await fixture({
+            'CMakeLists.txt': 'cmake',
+            'notes.txt': 'notes',
+        });
+        const result = await analyze(root);
+        expect(result.types.code).toEqual({ files: 1, bytes: 5 });
+        expect(result.types.documents).toEqual({ files: 1, bytes: 5 });
+        expect(result.extensions).toContainEqual({ extension: '.txt', files: 2, bytes: 10 });
+    });
+
     it('lists the largest files and folders with posix paths, deterministically', async () => {
         const root = await fixture({
             'a/one.bin': bytes(300),
