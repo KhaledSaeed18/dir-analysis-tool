@@ -794,6 +794,24 @@ pnpm check                # everything CI runs
 
 Everyone taking part follows the [Code of Conduct](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/CODE_OF_CONDUCT.md). Report security vulnerabilities privately, as [SECURITY.md](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/SECURITY.md) describes, and accessibility barriers as [ACCESSIBILITY.md](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/ACCESSIBILITY.md) describes.
 
+## Contributors
+
+Thanks to everyone who has helped build dir-analysis-tool:
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/KhaledSaeed18"><img src="https://avatars.githubusercontent.com/u/147975926?s=128&amp;v=4" width="64" height="64" alt="" /><br />Khaled Saeed</a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/OpenDeernet"><img src="https://avatars.githubusercontent.com/u/241758973?s=128&amp;v=4" width="64" height="64" alt="" /><br />OpenDeer</a>
+    </td>
+    <td align="center">
+      <a href="https://github.com/Poda204"><img src="https://avatars.githubusercontent.com/u/179823314?s=128&amp;v=4" width="64" height="64" alt="" /><br />Poda204</a>
+    </td>
+  </tr>
+</table>
+
 ## License
 
 [MIT](https://github.com/KhaledSaeed18/dir-analysis-tool/blob/main/LICENSE), by [Khaled Saeed](https://github.com/KhaledSaeed18).

@@ -65,6 +65,7 @@ Every change, whether a feature, a fix or a refactor, lands with all related mat
 - [ ] `AGENTS.md`: this file, when the layout, commands, rules or workflow change
 - [ ] Tests: unit tests for pure logic, integration tests on real trees, and hostile names for anything that prints a path
 - [ ] `.github/ISSUE_TEMPLATE/wrong_result.yml`: the command list (`test/repo/community.test.ts` fails on a missing or reordered command)
+- [ ] `README.md` "Contributors", when someone's first pull request is merged (people only, no bots)
 - [ ] `package.json` `description` and `keywords`, when the scope changes
 - [ ] `CONTRIBUTING.md`, `SECURITY.md`, `ACCESSIBILITY.md` and `.github/pull_request_template.md`, when the commands, workflow, safety guarantees or output change
 
