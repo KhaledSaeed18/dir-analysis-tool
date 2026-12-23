@@ -17,6 +17,8 @@ describe('classify', () => {
         ['table.parquet', 'data'],
         ['Dockerfile', 'code'],
         ['Makefile', 'code'],
+        ['CMakeLists.txt', 'code'],
+        ['notes.txt', 'documents'],
         ['LICENSE', 'documents'],
         ['.env', 'code'],
         ['.env.local', 'code'],
