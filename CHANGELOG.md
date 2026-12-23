@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.11.2](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.11.1...v3.11.2) (2026-12-23)
+
+### Bug Fixes
+
+* classify CMakeLists.txt as code ([b61359d](https://github.com/KhaledSaeed18/dir-analysis-tool/commit/b61359d5b76a6307a8dbc335980512d6d2897829))
+
 ## [3.11.1](https://github.com/KhaledSaeed18/dir-analysis-tool/compare/v3.11.0...v3.11.1) (2026-12-18)
 
 ### Bug Fixes
